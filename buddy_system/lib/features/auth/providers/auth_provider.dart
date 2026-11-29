@@ -101,4 +101,9 @@ class AuthProvider extends ChangeNotifier {
     _isLoading = false;
     notifyListeners();
   }
+
+  void updateUser(UserModel updatedUser) {
+    _currentUser = updatedUser;
+    notifyListeners();
+  }
 }
