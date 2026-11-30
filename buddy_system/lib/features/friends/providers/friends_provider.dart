@@ -72,53 +72,16 @@ class FriendsProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // ---------- 
-      // temporary mock users list to test the 'search by username' function in friends screen
-      // will delete after 
-      const mockUsers = [
-        SearchUserModel(
-          uuid: 'test-user-uuid-1',
-          username: 'alex_buddy',
-          firstName: 'Alex',
-          lastName: 'Santos',
-          bio: 'Daily streak tester',
-          profilePicUrl: '',
-        ),
-        SearchUserModel(
-          uuid: 'test-user-uuid-2',
-          username: 'bea_dev',
-          firstName: 'Bea',
-          lastName: 'Reyes',
-          bio: 'Testing friends flow',
-          profilePicUrl: '',
-        ),
-        SearchUserModel(
-          uuid: 'test-user-uuid-3',
-          username: 'amiel.lim',
-          firstName: 'Amiel',
-          lastName: 'Lim',
-          bio: 'Just do it',
-          profilePicUrl: '',
-        ),
-      ];
-
-      _searchResults = mockUsers
+      final results = await _friendsService.searchUsers(
+        username: trimmed,
+        currentUserUuid: currentUserUuid,
+      );
+      _searchResults = results
           .where(
-            (u) =>
-                u.uuid != currentUserUuid &&
-                u.username.toLowerCase().contains(trimmed.toLowerCase()),
+            (user) =>
+                user.uuid != currentUserUuid && !isAlreadyFriend(user.uuid),
           )
           .toList();
-      // ---------- end of mock users ----------
-
-      // UNCOMMENT BLOCK BELOW ONCE SEARCH USERS FUNCTION IS DEPLOYED IN BACKEND:
-      // final results = await _friendsService.searchUsers(
-      //   username: trimmed,
-      //   currentUserUuid: currentUserUuid,
-      // );
-      // _searchResults =
-      //     results.where((user) => user.uuid != currentUserUuid).toList();
-    
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
       _searchResults = [];
@@ -164,6 +127,7 @@ class FriendsProvider extends ChangeNotifier {
     _isAddingFriend = false;
 
     if (result.success) {
+      _searchResults.removeWhere((user) => user.uuid == targetUser.uuid);
       await loadFriends(currentUserUuid);
     } else {
       _errorMessage = result.message;

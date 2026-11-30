@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../auth/providers/auth_provider.dart';
+import '../../../core/widgets/app_feedback.dart';
 import '../providers/friends_provider.dart';
 
 class FriendsScreen extends StatefulWidget {
@@ -92,9 +93,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(result.message)),
-    );
+    if (result.success) {
+      AppSnackBar.showSuccess(context, result.message);
+    } else {
+      AppSnackBar.showError(context, result.message);
+    }
   }
 
   @override

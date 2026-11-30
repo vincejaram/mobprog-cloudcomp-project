@@ -3,14 +3,13 @@ import boto3
 from boto3.dynamodb.conditions import Key, Attr
 
 dynamodb = boto3.resource("dynamodb")
-table = dynamodb.Table("buddy_friends")
+table = dynamodb.Table("buddy_system_friends")
 
 headers = {
     "Access-Control-Allow-Headers": "Content-Type,system-id,user-uuid",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "OPTIONS,GET",
 }
-
 
 def lambda_handler(event, context):
     if event.get("httpMethod") == "OPTIONS":

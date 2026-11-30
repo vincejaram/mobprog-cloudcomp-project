@@ -3,14 +3,13 @@ from datetime import datetime, timezone
 import boto3
 
 dynamodb = boto3.resource("dynamodb")
-table = dynamodb.Table("buddy_friends")
+table = dynamodb.Table("buddy_system_friends")
 
 headers = {
     "Access-Control-Allow-Headers": "Content-Type,system-id,user-uuid",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "OPTIONS,POST,PUT",
 }
-
 
 def lambda_handler(event, context):
     if event.get("httpMethod") == "OPTIONS":
