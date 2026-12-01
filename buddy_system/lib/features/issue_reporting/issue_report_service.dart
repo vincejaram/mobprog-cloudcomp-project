@@ -3,8 +3,6 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-/// Calls the existing BuddySystem-IssueAPI in AWS Sydney.
-/// This is currently an unauthenticated prototype POST endpoint.
 class IssueReportService {
   static final Uri _endpoint = Uri.parse(
     'https://mzvryu0bg7.execute-api.ap-southeast-2.amazonaws.com/issues',
