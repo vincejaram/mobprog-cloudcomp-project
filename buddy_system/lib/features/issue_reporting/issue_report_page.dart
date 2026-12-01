@@ -2,10 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'issue_report_service.dart';
 
-/// Open this screen after login with the UUID returned by Owen's backend:
-/// Navigator.push(context, MaterialPageRoute(
-///   builder: (_) => IssueReportPage(userId: loggedInUserUuid),
-/// ));
+
 class IssueReportPage extends StatefulWidget {
   const IssueReportPage({super.key, required this.userId});
 
@@ -44,7 +41,6 @@ class _IssueReportPageState extends State<IssueReportPage> {
   Future<void> _submit() async {
     if (_isSubmitting || !_formKey.currentState!.validate()) return;
 
-    // UUID is provided by the caller, never generated in this screen.
     final userId = widget.userId.trim();
     if (userId.isEmpty || userId.length > 128) {
       ScaffoldMessenger.of(context).showSnackBar(
