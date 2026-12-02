@@ -101,7 +101,8 @@ class ApiFriendsService {
     required String friendUuid,
     required String friendUsername,
     required String currentUsername,
-    String status = 'accepted',
+    String action = 'request',
+    String status = 'pending_sent',
     int streakCount = 0,
     bool bidirectional = true,
   }) async {
@@ -119,6 +120,7 @@ class ApiFriendsService {
           'friendUuid': friendUuid,
           'friendUsername': friendUsername,
           'currentUsername': currentUsername,
+          'action': action,
           'status': status,
           'streakCount': streakCount,
           'bidirectional': bidirectional,
@@ -132,13 +134,68 @@ class ApiFriendsService {
             ? FriendModel.fromJson(decoded['data'] as Map<String, dynamic>)
             : null;
         return FriendActionResult.success(
-          message: decoded['message']?.toString() ?? 'Friend added!',
+          message: decoded['message']?.toString() ?? 'Friend request sent!',
           friend: savedFriend,
         );
       }
 
       return FriendActionResult.failure(
-        decoded['message']?.toString() ?? 'Failed to add friend.',
+        decoded['message']?.toString() ?? 'Failed to update friend status.',
+      );
+    } catch (_) {
+      return FriendActionResult.failure(
+        'Network error: unable to reach server.',
+      );
+    }
+  }
+
+  Future<FriendActionResult> acceptFriend({
+    required String userUuid,
+    required String friendUuid,
+    required String friendUsername,
+    required String currentUsername,
+  }) {
+    return saveFriend(
+      userUuid: userUuid,
+      friendUuid: friendUuid,
+      friendUsername: friendUsername,
+      currentUsername: currentUsername,
+      action: 'accept',
+      status: 'accepted',
+      bidirectional: true,
+    );
+  }
+
+  Future<FriendActionResult> deleteFriend({
+    required String userUuid,
+    required String friendUuid,
+  }) async {
+    try {
+      final uri = Uri.https(
+        AppConfig.apiUrl,
+        '${AppConfig.stage}/friends',
+        {
+          'userUuid': userUuid,
+          'friendUuid': friendUuid,
+        },
+      );
+
+      final response = await http.delete(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+      );
+
+      final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+
+      if (response.statusCode == 200) {
+        return FriendActionResult.success(
+          message:
+              decoded['message']?.toString() ?? 'Friend removed.',
+        );
+      }
+
+      return FriendActionResult.failure(
+        decoded['message']?.toString() ?? 'Failed to remove friend.',
       );
     } catch (_) {
       return FriendActionResult.failure(

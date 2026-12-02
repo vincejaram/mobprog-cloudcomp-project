@@ -29,6 +29,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _picker = ImagePicker();
 
   Uint8List? _selectedImage;
+  String _selectedContentType = 'image/jpeg';
   bool _initializedFromUser = false;
   bool _removeAvatar = false;
 
@@ -65,8 +66,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final bytes = await pickedFile.readAsBytes();
     if (!mounted) return;
 
+    final lowerName = pickedFile.name.toLowerCase();
+    final detectedType = lowerName.endsWith('.png')
+        ? 'image/png'
+        : lowerName.endsWith('.webp')
+        ? 'image/webp'
+        : 'image/jpeg';
+
     setState(() {
       _selectedImage = bytes;
+      _selectedContentType = detectedType;
       _removeAvatar = false;
     });
   }
@@ -133,6 +142,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       lastName: _lastNameController.text,
       bio: _bioController.text,
       newAvatarImage: _removeAvatar ? null : _selectedImage,
+      avatarContentType: _selectedContentType,
       removeAvatar: _removeAvatar,
     );
 
@@ -148,6 +158,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             bio: _bioController.text.trim(),
             profilePicUrl: _removeAvatar ? '' : currentUser.profilePicUrl,
           );
+
+      if (currentUser.profilePicUrl.trim().isNotEmpty) {
+        await NetworkImage(currentUser.profilePicUrl.trim()).evict();
+      }
       authProvider.updateUser(updatedUser);
 
       setState(() {
@@ -163,6 +177,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildAvatarPreview(UserModel user) {
     final theme = Theme.of(context);
+
+    final hasNetworkImage =
+        !_removeAvatar &&
+        _selectedImage == null &&
+        user.profilePicUrl.trim().isNotEmpty;
+
     ImageProvider? imageProvider;
 
     if (!_removeAvatar) {
@@ -180,6 +200,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           radius: 48,
           backgroundColor: Theme.of(context).colorScheme.primaryContainer,
           backgroundImage: imageProvider,
+          onBackgroundImageError: hasNetworkImage ? (_, __) {} : null,
           child: imageProvider == null
               ? Icon(
                   Icons.person_rounded,

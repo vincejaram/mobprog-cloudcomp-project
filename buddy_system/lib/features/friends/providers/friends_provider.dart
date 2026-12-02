@@ -15,14 +15,30 @@ class FriendsProvider extends ChangeNotifier {
   bool _isLoadingFriends = false;
   bool _isSearching = false;
   bool _isAddingFriend = false;
+  bool _isUpdatingFriend = false;
   bool _hasSearched = false;
   String? _errorMessage;
 
   List<FriendModel> get friends => _friends;
+
+  List<FriendModel> get acceptedFriends => _friends
+      .where((f) => f.status.trim().toLowerCase() == 'accepted')
+      .toList();
+
+  List<FriendModel> get incomingRequests => _friends
+      .where((f) => f.status.trim().toLowerCase() == 'pending_received')
+      .toList();
+
+  List<FriendModel> get outgoingRequests => _friends
+      .where((f) => f.status.trim().toLowerCase() == 'pending_sent')
+      .toList();
+
   List<SearchUserModel> get searchResults => _searchResults;
+
   bool get isLoadingFriends => _isLoadingFriends;
   bool get isSearching => _isSearching;
   bool get isAddingFriend => _isAddingFriend;
+  bool get isUpdatingFriend => _isUpdatingFriend;
   bool get hasSearched => _hasSearched;
   String? get errorMessage => _errorMessage;
 
@@ -97,7 +113,7 @@ class FriendsProvider extends ChangeNotifier {
     required SearchUserModel targetUser,
   }) async {
     if (_isAddingFriend) {
-      return FriendActionResult.failure('Adding friend already in progress.');
+      return FriendActionResult.failure('Request already in progress.');
     }
 
     if (targetUser.uuid == currentUserUuid) {
@@ -119,7 +135,8 @@ class FriendsProvider extends ChangeNotifier {
       friendUuid: targetUser.uuid,
       friendUsername: targetUser.username,
       currentUsername: currentUsername,
-      status: 'accepted',
+      action: 'request',
+      status: 'pending_sent',
       streakCount: 0,
       bidirectional: true,
     );
@@ -129,6 +146,68 @@ class FriendsProvider extends ChangeNotifier {
     if (result.success) {
       _searchResults.removeWhere((user) => user.uuid == targetUser.uuid);
       await loadFriends(currentUserUuid);
+    } else {
+      _errorMessage = result.message;
+      notifyListeners();
+    }
+
+    return result;
+  }
+
+  Future<FriendActionResult> acceptFriendRequest({
+    required String currentUserUuid,
+    required String currentUsername,
+    required FriendModel request,
+  }) async {
+    if (_isUpdatingFriend) {
+      return FriendActionResult.failure('Please wait for the current action.');
+    }
+
+    _isUpdatingFriend = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await _friendsService.acceptFriend(
+      userUuid: currentUserUuid,
+      friendUuid: request.friendUuid,
+      friendUsername: request.friendUsername,
+      currentUsername: currentUsername,
+    );
+
+    _isUpdatingFriend = false;
+
+    if (result.success) {
+      await loadFriends(currentUserUuid);
+    } else {
+      _errorMessage = result.message;
+      notifyListeners();
+    }
+
+    return result;
+  }
+
+  Future<FriendActionResult> removeFriend({
+    required String currentUserUuid,
+    required String friendUuid,
+  }) async {
+    if (_isUpdatingFriend) {
+      return FriendActionResult.failure('Please wait for the current action.');
+    }
+
+    _isUpdatingFriend = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final result = await _friendsService.deleteFriend(
+      userUuid: currentUserUuid,
+      friendUuid: friendUuid,
+    );
+
+    _isUpdatingFriend = false;
+
+    if (result.success) {
+      _friends.removeWhere((f) => f.friendUuid == friendUuid);
+      notifyListeners();
     } else {
       _errorMessage = result.message;
       notifyListeners();

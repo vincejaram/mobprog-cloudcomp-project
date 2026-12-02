@@ -97,7 +97,8 @@ class ApiProfileService {
       throw Exception('Failed to upload image to storage.');
     }
 
-    return profilePicUrl;
+    final separator = profilePicUrl.contains('?') ? '&' : '?';
+    return '$profilePicUrl${separator}v=${DateTime.now().millisecondsSinceEpoch}';
   }
 
   Future<ProfileActionResult> updateProfile({

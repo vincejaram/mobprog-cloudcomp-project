@@ -11,6 +11,7 @@ headers = {
     "Access-Control-Allow-Methods": "OPTIONS,POST,PUT",
 }
 
+
 def lambda_handler(event, context):
     if event.get("httpMethod") == "OPTIONS":
         return {"statusCode": 200, "headers": headers, "body": json.dumps({"message": "OK"})}
@@ -27,9 +28,11 @@ def lambda_handler(event, context):
     user_uuid = body.get("userUuid")
     friend_uuid = body.get("friendUuid")
     friend_username = body.get("friendUsername", "")
-    status = body.get("status", "accepted")
+    current_username = body.get("currentUsername", "")
+    action = (body.get("action") or "").strip().lower()
+    raw_status = (body.get("status") or "").strip().lower()
     streak_count = body.get("streakCount", 0)
-    bidirectional = bool(body.get("bidirectional", False))
+    bidirectional = body.get("bidirectional")
 
     if not user_uuid or not friend_uuid:
         return {
@@ -56,33 +59,71 @@ def lambda_handler(event, context):
 
     now_iso = datetime.now(timezone.utc).isoformat()
 
-    item = {
-        "userUuid": user_uuid,
-        "friendUuid": friend_uuid,
-        "friendUsername": friend_username,
-        "status": status,
-        "streakCount": streak_int,
-        "createdAt": body.get("createdAt") or now_iso,
-    }
+    if action == "accept" or raw_status == "accepted":
+        sender_status = "accepted"
+        receiver_status = "accepted"
+        should_update_both = True if bidirectional is None else bool(bidirectional)
+    elif action in ["request", "requested", "pending"] or raw_status in [
+        "pending",
+        "pending_sent",
+        "requested",
+    ]:
+        sender_status = "pending_sent"
+        receiver_status = "pending_received"
+        should_update_both = True if bidirectional is None else bool(bidirectional)
+    else:
+        sender_status = raw_status or "pending_sent"
+        receiver_status = "pending_received" if sender_status == "pending_sent" else sender_status
+        should_update_both = bool(bidirectional)
 
     try:
+        existing_sender = table.get_item(
+            Key={"userUuid": user_uuid, "friendUuid": friend_uuid}
+        ).get("Item", {})
+        existing_receiver = table.get_item(
+            Key={"userUuid": friend_uuid, "friendUuid": user_uuid}
+        ).get("Item", {})
+
+        final_friend_username = friend_username or existing_sender.get("friendUsername", "")
+        final_current_username = current_username or existing_receiver.get("friendUsername", "")
+        final_created_at = body.get("createdAt") or existing_sender.get("createdAt") or now_iso
+        final_streak = (
+            streak_int
+            if "streakCount" in body
+            else int(existing_sender.get("streakCount", 0))
+        )
+
+        item = {
+            "userUuid": user_uuid,
+            "friendUuid": friend_uuid,
+            "friendUsername": final_friend_username,
+            "status": sender_status,
+            "streakCount": final_streak,
+            "createdAt": final_created_at,
+            "updatedAt": now_iso,
+        }
+
         table.put_item(Item=item)
 
-        if bidirectional:
+        if should_update_both:
             mirror_item = {
                 "userUuid": friend_uuid,
                 "friendUuid": user_uuid,
-                "friendUsername": body.get("currentUsername", ""),
-                "status": status,
-                "streakCount": streak_int,
-                "createdAt": now_iso,
+                "friendUsername": final_current_username,
+                "status": receiver_status,
+                "streakCount": final_streak,
+                "createdAt": existing_receiver.get("createdAt") or final_created_at,
+                "updatedAt": now_iso,
             }
             table.put_item(Item=mirror_item)
 
         return {
             "statusCode": 200,
             "headers": headers,
-            "body": json.dumps({"message": "Friend saved successfully", "data": item}),
+            "body": json.dumps({
+                "message": "Friend status updated successfully",
+                "data": item,
+            }),
         }
     except Exception as e:
         return {
