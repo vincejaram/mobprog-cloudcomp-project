@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import 'issue_report_service.dart';
-
 
 class IssueReportPage extends StatefulWidget {
   const IssueReportPage({super.key, required this.userId});
@@ -19,6 +19,8 @@ class _IssueReportPageState extends State<IssueReportPage> {
   final _service = IssueReportService();
 
   String _category = 'tasks';
+  String _severity = 'Medium';
+  String? _pendingSubmissionId;
   bool _isSubmitting = false;
   String? _lastReportId;
 
@@ -41,6 +43,7 @@ class _IssueReportPageState extends State<IssueReportPage> {
   Future<void> _submit() async {
     if (_isSubmitting || !_formKey.currentState!.validate()) return;
 
+    // UUID is provided by the caller, never generated in this screen.
     final userId = widget.userId.trim();
     if (userId.isEmpty || userId.length > 128) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -49,11 +52,15 @@ class _IssueReportPageState extends State<IssueReportPage> {
       return;
     }
 
+
+    _pendingSubmissionId ??= const Uuid().v4();
     setState(() => _isSubmitting = true);
     try {
       final reportId = await _service.submitReport(
         userId: userId,
         category: _category,
+        severity: _severity,
+        submissionId: _pendingSubmissionId!,
         title: _titleController.text,
         description: _descriptionController.text,
       );
@@ -61,6 +68,8 @@ class _IssueReportPageState extends State<IssueReportPage> {
       setState(() {
         _lastReportId = reportId;
         _category = 'tasks';
+        _severity = 'Medium';
+        _pendingSubmissionId = null;
       });
       _titleController.clear();
       _descriptionController.clear();
@@ -150,13 +159,43 @@ class _IssueReportPageState extends State<IssueReportPage> {
                     onChanged: _isSubmitting
                         ? null
                         : (value) {
-                            if (value != null) setState(() => _category = value);
+                            if (value != null) {
+                              setState(() {
+                                _category = value;
+                                _pendingSubmissionId = null;
+                              });
+                            }
+                          },
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    value: _severity,
+                    decoration: const InputDecoration(
+                      labelText: 'Severity',
+                      prefixIcon: Icon(Icons.priority_high),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'Low', child: Text('Low')),
+                      DropdownMenuItem(value: 'Medium', child: Text('Medium')),
+                      DropdownMenuItem(value: 'High', child: Text('High')),
+                    ],
+                    onChanged: _isSubmitting
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              setState(() {
+                                _severity = value;
+                                _pendingSubmissionId = null;
+                              });
+                            }
                           },
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _titleController,
                     maxLength: 120,
+                    onChanged: (_) => _pendingSubmissionId = null,
                     enabled: !_isSubmitting,
                     decoration: const InputDecoration(
                       labelText: 'Issue title',
@@ -175,6 +214,7 @@ class _IssueReportPageState extends State<IssueReportPage> {
                   TextFormField(
                     controller: _descriptionController,
                     maxLength: 2000,
+                    onChanged: (_) => _pendingSubmissionId = null,
                     maxLines: 5,
                     enabled: !_isSubmitting,
                     decoration: const InputDecoration(
