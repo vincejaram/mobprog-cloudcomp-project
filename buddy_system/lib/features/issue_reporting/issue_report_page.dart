@@ -144,7 +144,7 @@ class _IssueReportPageState extends State<IssueReportPage> {
                     const SizedBox(height: 16),
                   ],
                   DropdownButtonFormField<String>(
-                    value: _category,
+                    initialValue: _category,
                     decoration: const InputDecoration(
                       labelText: 'Issue category',
                       prefixIcon: Icon(Icons.category_outlined),
