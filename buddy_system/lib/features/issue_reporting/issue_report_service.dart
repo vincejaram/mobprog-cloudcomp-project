@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 class IssueReportService {
   static final Uri _endpoint = Uri.parse(
@@ -11,9 +13,31 @@ class IssueReportService {
   Future<String> submitReport({
     required String userId,
     required String category,
+    required String severity,
+    required String submissionId,
     required String title,
     required String description,
   }) async {
+    String appVersion = 'unknown';
+    try {
+      appVersion = (await PackageInfo.fromPlatform()).version;
+      if (appVersion.isEmpty) appVersion = 'unknown';
+    } catch (_) {
+      
+    }
+
+    final String platform;
+    if (kIsWeb) {
+      platform = 'Web';
+    } else {
+      platform = switch (defaultTargetPlatform) {
+        TargetPlatform.android => 'Android',
+        TargetPlatform.iOS => 'iOS',
+        TargetPlatform.windows => 'Windows',
+        _ => 'Other',
+      };
+    }
+
     http.Response response;
     try {
       response = await http
@@ -23,6 +47,10 @@ class IssueReportService {
             body: jsonEncode({
               'userId': userId.trim(),
               'category': category,
+              'severity': severity,
+              'platform': platform,
+              'appVersion': appVersion,
+              'submissionId': submissionId,
               'title': title.trim(),
               'description': description.trim(),
             }),
@@ -48,7 +76,7 @@ class IssueReportService {
       );
     }
 
-    if (response.statusCode != 201) {
+    if (response.statusCode != 201 && response.statusCode != 200) {
       final message = result['message'];
       throw IssueReportException(
         message is String && message.isNotEmpty
