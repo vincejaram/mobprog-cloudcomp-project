@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/widgets/app_feedback.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/friends_provider.dart';
 
@@ -33,7 +34,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
       if (user != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
-            context.read<FriendsProvider>().loadFriends(user.uuid);
+            final friendsProvider = context.read<FriendsProvider>();
+            friendsProvider.clearSearch();
+            friendsProvider.loadFriends(user.uuid);
           }
         });
       }
@@ -250,12 +253,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
           child: Card(
             margin: EdgeInsets.zero,
             child: ListTile(
-              leading: CircleAvatar(
-                backgroundImage: hasAvatar
-                    ? NetworkImage(candidate.profilePicUrl)
-                    : null,
-                onBackgroundImageError: hasAvatar ? (_, __) {} : null,
-                child: const Icon(Icons.person_rounded),
+              leading: UserAvatar(
+                imageUrl: candidate.profilePicUrl,
               ),
               title: Text(candidate.username),
               subtitle: Text(candidate.fullName),
@@ -310,9 +309,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             child: Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.person_rounded),
-                ),
+                leading: UserAvatar(imageUrl: friend.profilePicUrl),
                 title: Text(name),
                 subtitle: Row(
                   children: [
@@ -373,8 +370,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   children: [
                     Row(
                       children: [
-                        const CircleAvatar(
-                          child: Icon(Icons.person_add_alt_1_rounded),
+                        UserAvatar(
+                          imageUrl: request.profilePicUrl,
+                          fallbackIcon: Icons.person_add_alt_1_rounded,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -458,8 +456,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
             child: Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.hourglass_top_rounded),
+                leading: UserAvatar(
+                  imageUrl: sent.profilePicUrl,
+                  fallbackIcon: Icons.hourglass_top_rounded,
                 ),
                 title: Text(name),
                 subtitle: const Text('Pending approval'),

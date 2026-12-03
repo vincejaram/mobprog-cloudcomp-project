@@ -2,6 +2,7 @@ class FriendModel {
   final String userUuid;
   final String friendUuid;
   final String friendUsername;
+  final String profilePicUrl;
   final String status;
   final int streakCount;
   final String createdAt;
@@ -10,6 +11,7 @@ class FriendModel {
     required this.userUuid,
     required this.friendUuid,
     required this.friendUsername,
+    this.profilePicUrl = '',
     required this.status,
     required this.streakCount,
     required this.createdAt,
@@ -28,6 +30,7 @@ class FriendModel {
       userUuid: json['userUuid']?.toString() ?? '',
       friendUuid: json['friendUuid']?.toString() ?? '',
       friendUsername: json['friendUsername']?.toString() ?? '',
+      profilePicUrl: json['profilePicUrl']?.toString() ?? '',
       status: json['status']?.toString() ?? 'accepted',
       streakCount: parsedStreak,
       createdAt: json['createdAt']?.toString() ?? '',

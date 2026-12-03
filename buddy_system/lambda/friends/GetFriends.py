@@ -3,13 +3,39 @@ import boto3
 from boto3.dynamodb.conditions import Key, Attr
 
 dynamodb = boto3.resource("dynamodb")
-table = dynamodb.Table("buddy_system_friends")
+friends_table = dynamodb.Table("buddy_system_friends")
+USERS_TABLE_NAME = "buddy_system_users"
 
 headers = {
     "Access-Control-Allow-Headers": "Content-Type,system-id,user-uuid",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "OPTIONS,GET",
 }
+
+
+def _fetch_user_profiles(friend_uuids):
+    unique_uuids = list({uid for uid in friend_uuids if uid})
+    profiles = {}
+
+    for i in range(0, len(unique_uuids), 100):
+        chunk = unique_uuids[i : i + 100]
+        response = dynamodb.batch_get_item(
+            RequestItems={
+                USERS_TABLE_NAME: {
+                    "Keys": [{"uuid": uid} for uid in chunk],
+                    "ProjectionExpression": "#u, username, profilePicUrl",
+                    "ExpressionAttributeNames": {"#u": "uuid"},
+                }
+            }
+        )
+        for user in response.get("Responses", {}).get(USERS_TABLE_NAME, []):
+            profiles[user["uuid"]] = {
+                "username": user.get("username", ""),
+                "profilePicUrl": user.get("profilePicUrl", ""),
+            }
+
+    return profiles
+
 
 def lambda_handler(event, context):
     if event.get("httpMethod") == "OPTIONS":
@@ -30,19 +56,25 @@ def lambda_handler(event, context):
     try:
         key_expr = Key("userUuid").eq(user_uuid)
         if status_filter:
-            response = table.query(
+            response = friends_table.query(
                 KeyConditionExpression=key_expr,
                 FilterExpression=Attr("status").eq(status_filter),
             )
         else:
-            response = table.query(KeyConditionExpression=key_expr)
+            response = friends_table.query(KeyConditionExpression=key_expr)
+
+        items = response.get("Items", [])
+        profiles = _fetch_user_profiles([item.get("friendUuid") for item in items])
 
         friends = []
-        for item in response.get("Items", []):
+        for item in items:
+            f_uuid = item.get("friendUuid", "")
+            profile = profiles.get(f_uuid, {})
             friends.append({
                 "userUuid": item.get("userUuid"),
-                "friendUuid": item.get("friendUuid"),
-                "friendUsername": item.get("friendUsername", ""),
+                "friendUuid": f_uuid,
+                "friendUsername": profile.get("username") or item.get("friendUsername", ""),
+                "profilePicUrl": profile.get("profilePicUrl", ""),
                 "status": item.get("status", "accepted"),
                 "streakCount": int(item.get("streakCount", 0)),
                 "createdAt": item.get("createdAt", ""),

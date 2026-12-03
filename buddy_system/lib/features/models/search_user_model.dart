@@ -1,4 +1,3 @@
-// lib/features/friends/models/friend_user_model.dart
 class SearchUserModel {
   final String uuid;
   final String username;
