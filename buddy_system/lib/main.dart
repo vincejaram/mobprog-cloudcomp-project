@@ -1,5 +1,7 @@
 import 'package:buddy_system/features/friends/providers/friends_provider.dart';
 import 'package:buddy_system/features/friends/services/api_friends_service.dart';
+import 'dart:async';
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
