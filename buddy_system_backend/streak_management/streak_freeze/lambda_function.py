@@ -75,7 +75,7 @@ def apply_freeze(uuid):
         "uuid": uuid,
         "currentStreak": current_streak,
         "freezeBalance": freeze_balance - 1,
-        "lastCo mpletedDate": today.isoformat(),
+        "lastCompletedDate": today.isoformat(),
         "freezeHistory": freeze_history,
         "streakStatus": "active",
         "lastFreezeDate": missed_date_str,
