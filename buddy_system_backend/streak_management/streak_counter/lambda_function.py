@@ -1,11 +1,11 @@
-
 import json
 import os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
 
 TABLE_NAME = os.environ["TABLE_NAME"]
 TIMEZONE = ZoneInfo("Asia/Manila")
@@ -13,21 +13,31 @@ TIMEZONE = ZoneInfo("Asia/Manila")
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(TABLE_NAME)
 
+
 def response(status_code, body):
     return {
         "statusCode": status_code,
         "headers": {
             "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*"
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Allow-Methods": "GET,POST,OPTIONS"
         },
         "body": json.dumps(body, default=str)
     }
 
-def get_streak(uuid):
-    result = table.get_item(
-        Key={"uuid": uuid}
-    )
 
+def parse_body(event):
+    body = event.get("body") or {}
+
+    if isinstance(body, str):
+        body = json.loads(body) if body else {}
+
+    return body
+
+
+def get_streak(uuid):
+    result = table.get_item(Key={"uuid": uuid})
     item = result.get("Item")
 
     if not item:
@@ -36,33 +46,49 @@ def get_streak(uuid):
             "currentStreak": 0,
             "longestStreak": 0,
             "lastCompletedDate": None,
+            "freezeBalance": 1,
+            "restoreBalance": 1,
             "streakStatus": "inactive"
         }
 
+    # Supply the approved starting balances for older records
+    item.setdefault("freezeBalance", 1)
+    item.setdefault("restoreBalance", 1)
+    item.setdefault("currentStreak", 0)
+    item.setdefault("longestStreak", 0)
+
     return item
 
+
+def award_milestone_rewards(item, old_streak, new_streak):
+    old_milestones = old_streak // 7
+    new_milestones = new_streak // 7
+
+    if new_milestones > old_milestones:
+        item["freezeBalance"] = min(
+            1, int(item.get("freezeBalance", 1)) + 1
+        )
+        item["restoreBalance"] = min(
+            1, int(item.get("restoreBalance", 1)) + 1
+        )
+
+
 def record_completion(uuid, completed_date):
-    result = table.get_item(
-        Key={"uuid": uuid}
-    )
-
-    item = result.get("Item")
-
-    if not item:
-        item = {
-            "uuid": uuid,
-            "currentStreak": 0,
-            "longestStreak": 0,
-            "lastCompletedDate": None
-        }
+    result = table.get_item(Key={"uuid": uuid})
+    item = result.get("Item") or {"uuid": uuid}
 
     current_streak = int(item.get("currentStreak", 0))
     longest_streak = int(item.get("longestStreak", 0))
+
+    # Existing records receive the approved starting balances
+    item.setdefault("freezeBalance", 1)
+    item.setdefault("restoreBalance", 1)
+
     last_completed = item.get("lastCompletedDate")
 
     if last_completed == completed_date:
         return {
-            "message": "Streak already counted for today.",
+            "message": "Streak already counted for this date.",
             "streak": item
         }
 
@@ -71,54 +97,86 @@ def record_completion(uuid, completed_date):
     if last_completed:
         previous_date = date.fromisoformat(last_completed)
 
-        if today == previous_date + timedelta(days=1):
-            current_streak += 1
-
-        elif today > previous_date + timedelta(days=1):
-            current_streak = 1
-
-        else:
+        if today < previous_date:
             return {
                 "message": "Older completion date ignored.",
                 "streak": item
             }
+
+        if today == previous_date + timedelta(days=1):
+            new_streak = current_streak + 1
+
+        else:
+            # Preserve the old streak so Restore can recover it
+            if current_streak > 0:
+                item["brokenStreak"] = current_streak
+                item["brokenLastCompletedDate"] = last_completed
+                item["brokenDate"] = (
+                    previous_date + timedelta(days=1)
+                ).isoformat()
+
+            new_streak = 1
+
     else:
+        new_streak = 1
 
-        current_streak = 1
+    item["currentStreak"] = new_streak
+    item["longestStreak"] = max(longest_streak, new_streak)
+    item["lastCompletedDate"] = completed_date
+    item["streakStatus"] = "active"
+    item["updatedAt"] = datetime.now(TIMEZONE).isoformat()
 
-    longest_streak = max(longest_streak, current_streak)
+    award_milestone_rewards(item, current_streak, new_streak)
 
-    updated_item = {
-        "uuid": uuid,
-        "currentStreak": current_streak,
-        "longestStreak": longest_streak,
-        "lastCompletedDate": completed_date,
-        "streakStatus": "active",
-        "updatedAt": datetime.now(TIMEZONE).isoformat()
-    }
+    # Preserve all existing attributes, including histories and balances
+    try:
+        if last_completed is not None:
+            condition = Attr("lastCompletedDate").eq(last_completed)
+        else:
+            condition = Attr("lastCompletedDate").not_exists()
 
-    table.put_item(Item=updated_item)
+        table.put_item(
+            Item=item,
+            ConditionExpression=condition
+        )
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            latest = table.get_item(Key={"uuid": uuid}).get("Item", {})
+            if latest.get("lastCompletedDate") == completed_date:
+                return {
+                    "message": "Streak already counted for this date.",
+                    "streak": latest
+                }
+
+            return {
+                "message": "The streak record changed during this request. Please retry.",
+                "streak": latest
+            }
+
+        raise
 
     return {
         "message": "Streak successfully updated.",
-        "streak": updated_item
+        "streak": item
     }
 
+
 def lambda_handler(event, context):
-
     try:
-
         http_method = event.get("httpMethod", "")
 
         if not http_method:
-            http_method = event.get(
-                "requestContext", {}
-            ).get(
-                "http", {}
-            ).get("method", "")
+            http_method = (
+                event.get("requestContext", {})
+                .get("http", {})
+                .get("method", "")
+            )
+
+        if http_method == "OPTIONS":
+            return response(200, {"message": "CORS preflight successful."})
 
         if http_method == "GET":
-
             query_params = event.get("queryStringParameters") or {}
             uuid = query_params.get("uuid")
 
@@ -127,20 +185,13 @@ def lambda_handler(event, context):
                     "error": "Missing uuid query parameter."
                 })
 
-            streak = get_streak(uuid)
-
             return response(200, {
                 "message": "Streak retrieved.",
-                "streak": streak
+                "streak": get_streak(uuid)
             })
 
-        elif http_method == "POST":
-
-            body = event.get("body", {})
-
-            if isinstance(body, str):
-                body = json.loads(body) if body else {}
-
+        if http_method == "POST":
+            body = parse_body(event)
             uuid = body.get("uuid")
 
             if not uuid:
@@ -155,24 +206,19 @@ def lambda_handler(event, context):
 
             try:
                 date.fromisoformat(completed_date)
-            except ValueError:
+            except (ValueError, TypeError):
                 return response(400, {
                     "error": "Invalid completedDate. Use YYYY-MM-DD."
                 })
 
-            result = record_completion(uuid, completed_date)
+            return response(200, record_completion(uuid, completed_date))
 
-            return response(200, result)
+        return response(405, {
+            "error": "Method not allowed. Use GET or POST."
+        })
 
-        else:
-            return response(405, {
-                "error": "Method not allowed. Use GET or POST."
-            })
-
-    except Exception as e:
-        print("ERROR:", str(e))
-
+    except Exception as error:
+        print("ERROR:", str(error))
         return response(500, {
-            "error": "Internal server error.",
-            "details": str(e)
+            "error": "Internal server error."
         })
