@@ -126,29 +126,35 @@ class TakePictureScreenState extends State<TakePictureScreen> {
       }
 
       bottomBarWidget = Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.white,
-              side: const BorderSide(color: Colors.white),
+          Expanded(
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white),
+                minimumSize: const Size(0, 48),
+              ),
+              onPressed: () {
+                retakePhoto();
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retake'),
             ),
-            onPressed: () {
-              retakePhoto();
-            },
-            icon: const Icon(Icons.refresh),
-            label: const Text('Retake'),
           ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepOrange,
-              foregroundColor: Colors.white,
+          const SizedBox(width: 12),
+          Expanded(
+            child: ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepOrange,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 48),
+              ),
+              onPressed: () {
+                goToConfirmScreen();
+              },
+              icon: const Icon(Icons.check),
+              label: const Text('Use Proof'),
             ),
-            onPressed: () {
-              goToConfirmScreen();
-            },
-            icon: const Icon(Icons.check),
-            label: const Text('Use Proof'),
           ),
         ],
       );

@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/app_config.dart';
-import '../../../core/widgets/app_branding.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../auth/providers/auth_provider.dart';
 
-enum _AccountMenuAction {profile, friends, theme, logout}
+enum _AccountMenuAction {
+  streakChats,
+  profile,
+  friends,
+  theme,
+  issueReport,
+  logout,
+}
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -33,19 +39,29 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final authProvider = context.watch<AuthProvider>();
-    final user = authProvider.currentUser;
+    final user = context.watch<AuthProvider>().currentUser;
+    final greetingName =
+        (user != null && user.firstName.isNotEmpty) ? user.firstName : 'Buddy';
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('BuddySystem'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.local_fire_department_outlined),
+            tooltip: 'Streak Chats',
+            onPressed: () {
+              Navigator.of(context).pushNamed(AppRoutes.streakChats);
+            },
+          ),
           PopupMenuButton<_AccountMenuAction>(
             icon: const Icon(Icons.account_circle_outlined),
             tooltip: 'Account menu',
             onSelected: (action) {
               switch (action) {
+                case _AccountMenuAction.streakChats:
+                  Navigator.of(context).pushNamed(AppRoutes.streakChats);
+                  break;
                 case _AccountMenuAction.profile:
                   Navigator.of(context).pushNamed(AppRoutes.profile);
                   break;
@@ -55,12 +71,23 @@ class HomeScreen extends StatelessWidget {
                 case _AccountMenuAction.theme:
                   Navigator.of(context).pushNamed(AppRoutes.themeSettings);
                   break;
+                case _AccountMenuAction.issueReport:
+                  Navigator.of(context).pushNamed(AppRoutes.issueReport);
+                  break;
                 case _AccountMenuAction.logout:
                   _handleLogout(context);
                   break;
               }
             },
             itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: _AccountMenuAction.streakChats,
+                child: ListTile(
+                  leading: Icon(Icons.local_fire_department_outlined),
+                  title: Text('Streak Chats'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
               PopupMenuItem(
                 value: _AccountMenuAction.profile,
                 child: ListTile(
@@ -85,6 +112,14 @@ class HomeScreen extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
+              PopupMenuItem(
+                value: _AccountMenuAction.issueReport,
+                child: ListTile(
+                  leading: Icon(Icons.bug_report_outlined),
+                  title: Text('Report an Issue'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
               PopupMenuDivider(),
               PopupMenuItem(
                 value: _AccountMenuAction.logout,
@@ -98,8 +133,47 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Center(
-        child: Text('Home Screen'),
+      body: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Welcome back, $greetingName!',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.local_fire_department, color: Colors.deepOrange),
+                title: const Text('Streak Chats'),
+                subtitle: const Text('Submit daily task proofs and keep your streaks alive'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).pushNamed(AppRoutes.streakChats),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.people_outline_rounded),
+                title: const Text('Accountability Buddies'),
+                subtitle: const Text('Manage friends and buddy requests'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).pushNamed(AppRoutes.friends),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.bug_report_outlined),
+                title: const Text('Report an Issue'),
+                subtitle: const Text('Submit bug reports or app feedback'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).pushNamed(AppRoutes.issueReport),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

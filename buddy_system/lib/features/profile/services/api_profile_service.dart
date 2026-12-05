@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import '../../../config/app_config.dart';
-import '../../models/user_model.dart';
+import '../../../models/user_model.dart';
 
 class ProfileActionResult {
   final bool success;

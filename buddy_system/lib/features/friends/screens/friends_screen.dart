@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:buddy_system/features/models/friend_model.dart';
-import 'package:buddy_system/features/models/search_user_model.dart';
+import 'package:buddy_system/models/friend_model.dart';
+import 'package:buddy_system/models/search_user_model.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 

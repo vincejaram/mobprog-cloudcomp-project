@@ -1,5 +1,5 @@
-import 'package:buddy_system/features/models/friend_model.dart';
-import 'package:buddy_system/features/models/search_user_model.dart';
+import 'package:buddy_system/models/friend_model.dart';
+import 'package:buddy_system/models/search_user_model.dart';
 import 'package:flutter/foundation.dart';
 
 import '../services/api_friends_service.dart';

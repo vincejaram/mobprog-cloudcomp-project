@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:buddy_system/features/models/friend_model.dart';
-import 'package:buddy_system/features/models/search_user_model.dart';
+import 'package:buddy_system/models/friend_model.dart';
+import 'package:buddy_system/models/search_user_model.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../config/app_config.dart';

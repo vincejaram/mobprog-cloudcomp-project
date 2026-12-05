@@ -10,7 +10,7 @@ headers = {
     "Access-Control-Allow-Headers": "Content-Type,system-id,user-uuid",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "OPTIONS,POST",
-}
+} 
 
 def build_pair_chat_id(user_a: str, user_b: str) -> str:
     ordered = sorted([user_a, user_b])

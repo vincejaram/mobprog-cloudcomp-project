@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../models/chat.dart';
+import '../../../models/chat.dart';
 
 class ChatInputBar extends StatefulWidget {
   final List<UserTask> userTasks;
@@ -18,7 +18,13 @@ class ChatInputBar extends StatefulWidget {
 }
 
 class _ChatInputBarState extends State<ChatInputBar> {
-  TextEditingController textController = TextEditingController();
+  final TextEditingController textController = TextEditingController();
+
+  @override
+  void dispose() {
+    textController.dispose();
+    super.dispose();
+  }
 
   void openTaskPickerDialog() {
     showDialog(
@@ -29,20 +35,25 @@ class _ChatInputBarState extends State<ChatInputBar> {
           content: SizedBox(
             width: double.maxFinite,
             child: widget.userTasks.isEmpty
-                ? const Text('No daily tasks set yet. Add tasks in your dashboard first!')
+                ? const Text(
+                    'No daily tasks set yet. Add tasks in your dashboard first!',
+                  )
                 : ListView.builder(
                     shrinkWrap: true,
                     itemCount: widget.userTasks.length,
                     itemBuilder: (context, index) {
-                      UserTask task = widget.userTasks[index];
+                      final UserTask task = widget.userTasks[index];
 
                       return ListTile(
-                        leading: const Icon(Icons.check_circle_outline, color: Colors.deepOrange),
+                        leading: const Icon(
+                          Icons.check_circle_outline,
+                          color: Colors.deepOrange,
+                        ),
                         title: Text(task.title),
                         subtitle: Text(task.category),
                         onTap: () {
-                          Navigator.pop(context); // Close dialog
-                          widget.onCameraProofTap(task); // Open camera with this task
+                          Navigator.pop(context);
+                          widget.onCameraProofTap(task);
                         },
                       );
                     },
@@ -70,9 +81,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
         children: [
           IconButton(
             icon: const Icon(Icons.camera_alt, color: Colors.deepOrange),
-            onPressed: () {
-              openTaskPickerDialog();
-            },
+            onPressed: openTaskPickerDialog,
           ),
           Expanded(
             child: TextField(

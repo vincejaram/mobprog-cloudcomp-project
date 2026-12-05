@@ -19,6 +19,8 @@ class AppRoutes {
   static const String profile = '/profile';
   static const String friends = '/friends';
   static const String themeSettings = '/theme-settings';
+  static const String streakChats = '/streak-chats';
+  static const String issueReport = '/issue-report';
 }
 
 class AppColors {

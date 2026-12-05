@@ -111,26 +111,34 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
           Padding(
             padding: const EdgeInsets.all(16.0),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                ElevatedButton(
-                  onPressed: () {
-                    Navigator.pop(context, null);
-                  },
-                  child: const Text('Retake'),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.deepOrange,
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(0, 48),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(context, null);
+                    },
+                    child: const Text('Retake'),
                   ),
-                  onPressed: () {
-                    if (isCompressing == false) {
-                      Navigator.pop(context, finalPath);
-                    }
-                  },
-                  child: const Text(
-                    'Send to Chat',
-                    style: TextStyle(color: Colors.white),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.deepOrange,
+                      minimumSize: const Size(0, 48),
+                    ),
+                    onPressed: () {
+                      if (isCompressing == false) {
+                        Navigator.pop(context, finalPath);
+                      }
+                    },
+                    child: const Text(
+                      'Send to Chat',
+                      style: TextStyle(color: Colors.white),
+                    ),
                   ),
                 ),
               ],

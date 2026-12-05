@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart'; // Added for kIsWeb
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import '../models/chat.dart';
+import '../../../models/chat.dart';
 
 class ProofMessageBubble extends StatelessWidget {
   final ChatMessage message;
@@ -27,7 +27,6 @@ class ProofMessageBubble extends StatelessWidget {
       bubbleColor = Colors.orange.shade100;
     }
 
-    // Decide how to render the image (Web vs Mobile)
     Widget imageWidget;
     if (message.imagePath != null) {
       if (kIsWeb) {
@@ -82,9 +81,7 @@ class ProofMessageBubble extends StatelessWidget {
                   const SizedBox(height: 8),
                 ],
               ),
-
             Text(message.text),
-
             if (message.proofStatus != ProofStatus.none)
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,17 +89,35 @@ class ProofMessageBubble extends StatelessWidget {
                   const Divider(),
                   if (message.proofStatus == ProofStatus.pending && isMe == false)
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        ElevatedButton(
-                          onPressed: onReject,
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                          child: const Text('Reject', style: TextStyle(color: Colors.white)),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: onReject,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.red,
+                              minimumSize: const Size(0, 38),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            child: const Text(
+                              'Reject',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
                         ),
-                        ElevatedButton(
-                          onPressed: onApprove,
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                          child: const Text('Approve', style: TextStyle(color: Colors.white)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: onApprove,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.green,
+                              minimumSize: const Size(0, 38),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                            child: const Text(
+                              'Approve',
+                              style: TextStyle(color: Colors.white),
+                            ),
+                          ),
                         ),
                       ],
                     )

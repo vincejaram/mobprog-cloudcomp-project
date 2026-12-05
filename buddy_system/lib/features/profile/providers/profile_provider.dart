@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
-import '../../models/user_model.dart';
+import '../../../models/user_model.dart';
 import '../services/api_profile_service.dart';
 
 class ProfileProvider extends ChangeNotifier {
