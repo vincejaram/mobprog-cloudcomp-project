@@ -262,7 +262,7 @@ class StreakProofService {
     throw Exception(data['message'] ?? data['error'] ?? 'Could not restore streak.');
   }
 
-  /// 7. POST /proof_submission (supports both Mobile File paths and Web blob URLs)
+  /// 7. POST /proof_submission
   Future<String> submitProof({
     required String uuid,
     required String taskId,
