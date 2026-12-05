@@ -42,4 +42,39 @@ class UserModel {
       profilePicUrl: json['profilePicUrl']?.toString() ?? '',
     );
   }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'uuid': uuid,
+      'username': username,
+      'email': email,
+      'firstName': firstName,
+      'lastName': lastName,
+      'createdDate': createdDate,
+      'bio': bio,
+      'profilePicUrl': profilePicUrl,
+    };
+  }
+
+  UserModel copyWith({
+    String? uuid,
+    String? username,
+    String? email,
+    String? firstName,
+    String? lastName,
+    String? createdDate,
+    String? bio,
+    String? profilePicUrl,
+  }) {
+    return UserModel(
+      uuid: uuid ?? this.uuid,
+      username: username ?? this.username,
+      email: email ?? this.email,
+      firstName: firstName ?? this.firstName,
+      lastName: lastName ?? this.lastName,
+      createdDate: createdDate ?? this.createdDate,
+      bio: bio ?? this.bio,
+      profilePicUrl: profilePicUrl ?? this.profilePicUrl,
+    );
+  }
 }
