@@ -1,10 +1,11 @@
-
 import json
 import os
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import boto3
+from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
 
 TABLE_NAME = os.environ["TABLE_NAME"]
 TIMEZONE = ZoneInfo("Asia/Manila")
@@ -12,25 +13,26 @@ TIMEZONE = ZoneInfo("Asia/Manila")
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(TABLE_NAME)
 
+
 def response(status_code, body):
     return {
         "statusCode": status_code,
         "headers": {
             "Content-Type": "application/json",
-            "Access-Control-Allow-Origin": "*"
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Allow-Methods": "POST,OPTIONS"
         },
         "body": json.dumps(body, default=str)
     }
 
-def apply_freeze(uuid):
 
+def apply_freeze(uuid):
     today = datetime.now(TIMEZONE).date()
     missed_date = today - timedelta(days=1)
+    expected_last_completed = today - timedelta(days=2)
 
-    result = table.get_item(
-        Key={"uuid": uuid}
-    )
-
+    result = table.get_item(Key={"uuid": uuid})
     item = result.get("Item")
 
     if not item:
@@ -39,7 +41,7 @@ def apply_freeze(uuid):
         })
 
     current_streak = int(item.get("currentStreak", 0))
-    freeze_balance = int(item.get("freezeBalance", 0))
+    freeze_balance = int(item.get("freezeBalance", 1))
     last_completed = item.get("lastCompletedDate")
 
     if current_streak <= 0 or not last_completed:
@@ -52,16 +54,14 @@ def apply_freeze(uuid):
             "message": "No streak freezes available."
         })
 
-    last_completed_date = date.fromisoformat(last_completed)
-
-    if last_completed_date != missed_date - timedelta(days=1):
+    if last_completed != expected_last_completed.isoformat():
         return response(400, {
-            "message": "Freeze is not applicable to the missed date."
+            "message": "Freeze is only applicable when yesterday was missed."
         })
 
-    freeze_history = item.get("freezeHistory", [])
-
     missed_date_str = missed_date.isoformat()
+
+    freeze_history = item.get("freezeHistory", [])
 
     if missed_date_str in freeze_history:
         return response(400, {
@@ -75,14 +75,34 @@ def apply_freeze(uuid):
         "uuid": uuid,
         "currentStreak": current_streak,
         "freezeBalance": freeze_balance - 1,
-        "lastCompletedDate": today.isoformat(),
+        "lastCompletedDate": missed_date_str,
         "freezeHistory": freeze_history,
         "streakStatus": "active",
         "lastFreezeDate": missed_date_str,
         "updatedAt": datetime.now(TIMEZONE).isoformat()
     }
 
-    table.put_item(Item=updated_item)
+    try:
+        balance_condition = (
+            Attr("freezeBalance").eq(freeze_balance)
+            if "freezeBalance" in item
+            else Attr("freezeBalance").not_exists()
+        )
+
+        table.put_item(
+            Item=updated_item,
+            ConditionExpression=(
+                Attr("lastCompletedDate").eq(last_completed)
+                & balance_condition
+            )
+        )
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return response(409, {
+                "message": "The streak record changed during this request. Please refresh and retry."
+            })
+        raise
 
     return response(200, {
         "message": "Streak freeze successfully applied.",
@@ -90,11 +110,24 @@ def apply_freeze(uuid):
         "streak": updated_item
     })
 
+
 def lambda_handler(event, context):
-
     try:
+        method = event.get("httpMethod", "")
 
-        body = event.get("body", {})
+        if not method:
+            method = (
+                event.get("requestContext", {})
+                .get("http", {})
+                .get("method", "")
+            )
+
+        if method == "OPTIONS":
+            return response(200, {
+                "message": "CORS preflight successful."
+            })
+
+        body = event.get("body") or {}
 
         if isinstance(body, str):
             body = json.loads(body) if body else {}
@@ -108,12 +141,8 @@ def lambda_handler(event, context):
 
         return apply_freeze(uuid)
 
-    except Exception as e:
-
-        print("ERROR:", str(e))
-
+    except Exception as error:
+        print("ERROR:", str(error))
         return response(500, {
-            "error": "Internal server error.",
-            "details": str(e)
+            "error": "Internal server error."
         })
-                                                               
