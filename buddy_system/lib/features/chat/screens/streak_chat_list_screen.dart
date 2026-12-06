@@ -43,8 +43,8 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final currentUserUuid =
-        context.watch<AuthProvider>().currentUser?.uuid ?? DummyChatData.currentUserId;
+    final currentUserUuid = context.watch<AuthProvider>().currentUser?.uuid ??
+        DummyChatData.currentUserId;
     final accepted = context.watch<FriendsProvider>().acceptedFriends;
 
     final List<StreakChatRoom> chatList = accepted.isNotEmpty
@@ -74,7 +74,7 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
               ? room.messages.last.text
               : 'Tap to chat or send today\'s task proof';
 
-          final bool isStreakUnlocked = room.currentStreak >= 3;
+          final bool isStreakUnlocked = room.currentStreak > 0;
           final Color fireColor = (isStreakUnlocked && room.bothVerifiedToday)
               ? Colors.deepOrange
               : Colors.grey;

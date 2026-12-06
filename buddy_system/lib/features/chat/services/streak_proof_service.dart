@@ -13,21 +13,29 @@ class StreakData {
   final int freezeBalance;
   final int restoreBalance;
   final String streakStatus;
+  final int qualificationStreak;
   final int brokenStreak;
+  final String? brokenDate;
+  final String? brokenLastCompletedDate;
 
   const StreakData({
     required this.uuid,
     this.currentStreak = 0,
     this.longestStreak = 0,
     this.lastCompletedDate,
-    this.freezeBalance = 1,
-    this.restoreBalance = 1,
+    this.freezeBalance = 0,
+    this.restoreBalance = 0,
     this.streakStatus = 'inactive',
+    this.qualificationStreak = 0,
     this.brokenStreak = 0,
+    this.brokenDate,
+    this.brokenLastCompletedDate,
   });
 
-  /// Streak officially activates/displays once 3 consecutive days are completed.
-  bool get isStreakUnlocked => currentStreak >= 3;
+  /// Backend activates the streak (currentStreak >= 1, streakStatus == 'active')
+  /// once the 3-day qualification phase is completed.
+  bool get isStreakUnlocked =>
+      streakStatus == 'active' || currentStreak > 0;
 
   bool get canUseFreeze {
     if (freezeBalance <= 0 || currentStreak <= 0 || lastCompletedDate == null) {
@@ -37,43 +45,55 @@ class StreakData {
     if (last == null) return false;
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
-    final diff = todayDate.difference(DateTime(last.year, last.month, last.day)).inDays;
+    final diff =
+        todayDate.difference(DateTime(last.year, last.month, last.day)).inDays;
     return diff == 2;
   }
 
   bool get canUseRestore {
     if (restoreBalance <= 0) return false;
-    if (brokenStreak > 0 || streakStatus == 'broken') return true;
+    // Case 1: User already completed today's task after missing yesterday
+    if (brokenStreak > 0) return true;
+    // Case 2: Active streak where yesterday was missed and today isn't done yet
     if (lastCompletedDate == null || currentStreak <= 0) return false;
     final last = DateTime.tryParse(lastCompletedDate!);
     if (last == null) return false;
     final today = DateTime.now();
     final todayDate = DateTime(today.year, today.month, today.day);
-    final diff = todayDate.difference(DateTime(last.year, last.month, last.day)).inDays;
-    return diff >= 2;
+    final diff =
+        todayDate.difference(DateTime(last.year, last.month, last.day)).inDays;
+    return diff == 2;
   }
 
   factory StreakData.fromJson(Map<String, dynamic> json) {
     return StreakData(
       uuid: json['uuid']?.toString() ?? '',
-      currentStreak: int.tryParse(json['currentStreak']?.toString() ?? '0') ?? 0,
-      longestStreak: int.tryParse(json['longestStreak']?.toString() ?? '0') ?? 0,
+      currentStreak:
+          int.tryParse(json['currentStreak']?.toString() ?? '0') ?? 0,
+      longestStreak:
+          int.tryParse(json['longestStreak']?.toString() ?? '0') ?? 0,
       lastCompletedDate: json['lastCompletedDate']?.toString(),
-      freezeBalance: int.tryParse(json['freezeBalance']?.toString() ?? '1') ?? 1,
-      restoreBalance: int.tryParse(json['restoreBalance']?.toString() ?? '1') ?? 1,
+      freezeBalance:
+          int.tryParse(json['freezeBalance']?.toString() ?? '0') ?? 0,
+      restoreBalance:
+          int.tryParse(json['restoreBalance']?.toString() ?? '0') ?? 0,
       streakStatus: json['streakStatus']?.toString() ?? 'inactive',
-      brokenStreak: int.tryParse(json['brokenStreak']?.toString() ?? '0') ?? 0,
+      qualificationStreak:
+          int.tryParse(json['qualificationStreak']?.toString() ?? '0') ?? 0,
+      brokenStreak:
+          int.tryParse(json['brokenStreak']?.toString() ?? '0') ?? 0,
+      brokenDate: json['brokenDate']?.toString(),
+      brokenLastCompletedDate: json['brokenLastCompletedDate']?.toString(),
     );
   }
 }
 
 class StreakProofService {
-  // Update these route paths if API Gateway uses different names
   static const String _proofSubmissionPath = '/proof_submission';
   static const String _proofApprovalPath = '/proof_approval';
-  static const String _streakCounterPath = '/streak_counter';
-  static const String _streakFreezePath = '/streak_freeze';
-  static const String _streakRestorePath = '/streak_restore';
+  static const String _streakCounterPath = '/streak';
+  static const String _streakFreezePath = '/streak/freeze';
+  static const String _streakRestorePath = '/streak/restore';
   static const String _getStreakMessagePath = '/streak-messages';
   static const String _sendStreakMessagePath = '/streak-messages';
 
@@ -83,7 +103,9 @@ class StreakProofService {
     return '${ordered[0]}_${ordered[1]}';
   }
 
-  Map<String, String> _headers({String? userUuid}) => const {
+  /// Only used on POST requests so GET requests remain CORS simple requests
+  /// and skip browser OPTIONS preflight checks.
+  Map<String, String> _jsonHeaders({String? userUuid}) => const {
         'Content-Type': 'application/json',
       };
 
@@ -103,7 +125,7 @@ class StreakProofService {
       },
     );
 
-    final res = await http.get(uri, headers: _headers(userUuid: userUuid));
+    final res = await http.get(uri);
     final data = _decodeBody(res.body);
 
     if (res.statusCode == 200 && data['messages'] is List) {
@@ -154,7 +176,7 @@ class StreakProofService {
 
     final res = await http.post(
       uri,
-      headers: _headers(userUuid: senderUuid),
+      headers: _jsonHeaders(userUuid: senderUuid),
       body: jsonEncode({
         'chatId': chatId,
         'senderUuid': senderUuid,
@@ -189,20 +211,40 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to send message.');
   }
 
-  /// 3. GET /streak_counter?uuid=<uuid>
+  /// 3. GET /streak/status?uuid=<uuid> (with fallback to GET /streak?uuid=<uuid>)
   Future<StreakData> fetchStreak(String uuid) async {
+    try {
+      final statusUri =
+          Uri.parse('${AppConfig.baseUrl}$_streakCounterPath/status')
+              .replace(queryParameters: {'uuid': uuid});
+      final statusRes = await http.get(statusUri);
+
+      if (statusRes.statusCode == 200) {
+        final statusData = _decodeBody(statusRes.body);
+        if (statusData['status'] != null) {
+          return StreakData.fromJson(
+            Map<String, dynamic>.from(statusData['status']),
+          );
+        }
+      }
+    } catch (_) {
+      // Fall back to base /streak route if /streak/status isn't deployed yet
+    }
+
     final uri = Uri.parse('${AppConfig.baseUrl}$_streakCounterPath')
         .replace(queryParameters: {'uuid': uuid});
-    final res = await http.get(uri, headers: _headers(userUuid: uuid));
+    final res = await http.get(uri);
     final data = _decodeBody(res.body);
 
     if (res.statusCode == 200 && data['streak'] != null) {
       return StreakData.fromJson(Map<String, dynamic>.from(data['streak']));
     }
-    throw Exception(data['error'] ?? data['message'] ?? 'Failed to load streak.');
+    throw Exception(
+      data['error'] ?? data['message'] ?? 'Failed to load streak.',
+    );
   }
 
-  /// 4. POST /streak_counter
+  /// 4. POST /streak
   Future<StreakData> recordCompletion({
     required String uuid,
     String? completedDate,
@@ -213,7 +255,7 @@ class StreakProofService {
 
     final res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: _jsonHeaders(userUuid: uuid),
       body: jsonEncode(payload),
     );
     final data = _decodeBody(res.body);
@@ -221,15 +263,17 @@ class StreakProofService {
     if (res.statusCode == 200 && data['streak'] != null) {
       return StreakData.fromJson(Map<String, dynamic>.from(data['streak']));
     }
-    throw Exception(data['error'] ?? data['message'] ?? 'Failed to update streak.');
+    throw Exception(
+      data['error'] ?? data['message'] ?? 'Failed to update streak.',
+    );
   }
 
-  /// 5. POST /streak_freeze
+  /// 5. POST /streak/freeze
   Future<({String message, StreakData streak})> applyFreeze(String uuid) async {
     final uri = Uri.parse('${AppConfig.baseUrl}$_streakFreezePath');
     final res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: _jsonHeaders(userUuid: uuid),
       body: jsonEncode({'uuid': uuid}),
     );
     final data = _decodeBody(res.body);
@@ -240,15 +284,17 @@ class StreakProofService {
         streak: StreakData.fromJson(Map<String, dynamic>.from(data['streak'])),
       );
     }
-    throw Exception(data['message'] ?? data['error'] ?? 'Could not apply freeze.');
+    throw Exception(
+      data['message'] ?? data['error'] ?? 'Could not apply freeze.',
+    );
   }
 
-  /// 6. POST /streak_restore
+  /// 6. POST /streak/restore
   Future<({String message, StreakData streak})> applyRestore(String uuid) async {
     final uri = Uri.parse('${AppConfig.baseUrl}$_streakRestorePath');
     final res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: _jsonHeaders(userUuid: uuid),
       body: jsonEncode({'uuid': uuid}),
     );
     final data = _decodeBody(res.body);
@@ -259,7 +305,9 @@ class StreakProofService {
         streak: StreakData.fromJson(Map<String, dynamic>.from(data['streak'])),
       );
     }
-    throw Exception(data['message'] ?? data['error'] ?? 'Could not restore streak.');
+    throw Exception(
+      data['message'] ?? data['error'] ?? 'Could not restore streak.',
+    );
   }
 
   /// 7. POST /proof_submission
@@ -284,7 +332,7 @@ class StreakProofService {
     final uri = Uri.parse('${AppConfig.baseUrl}$_proofSubmissionPath');
     final res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: _jsonHeaders(userUuid: uuid),
       body: jsonEncode({
         'uuid': uuid,
         'taskid': taskId,
@@ -309,7 +357,7 @@ class StreakProofService {
     final uri = Uri.parse('${AppConfig.baseUrl}$_proofApprovalPath');
     final res = await http.post(
       uri,
-      headers: _headers(userUuid: approverFriendUuid),
+      headers: _jsonHeaders(userUuid: approverFriendUuid),
       body: jsonEncode({
         'uuid': taskOwnerUuid,
         'taskid': taskId,

@@ -58,28 +58,35 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     setState(() => _isLoadingMessages = true);
 
     try {
-      final results = await Future.wait([
-        _streakProofService.fetchStreak(uuid),
-        _streakProofService.fetchStreakMessages(
+      // 1. Fetch live streak independently so /streak-messages errors
+      // never prevent the header streak count, freeze, or restore buttons from updating.
+      try {
+        final fetchedStreak = await _streakProofService.fetchStreak(uuid);
+        if (mounted) {
+          setState(() {
+            _streakData = fetchedStreak;
+            widget.chatRoom.currentStreak = fetchedStreak.currentStreak;
+          });
+        }
+      } catch (e) {
+        debugPrint('Streak sync note: $e');
+      }
+
+      // 2. Fetch chat messages independently
+      try {
+        final fetchedMessages = await _streakProofService.fetchStreakMessages(
           userUuid: uuid,
           buddyUuid: widget.chatRoom.buddyUuid,
-        ),
-      ]);
-
-      if (!mounted) return;
-      final fetchedStreak = results[0] as StreakData;
-      final fetchedMessages = results[1] as List<ChatMessage>;
-
-      setState(() {
-        _streakData = fetchedStreak;
-        widget.chatRoom.currentStreak = fetchedStreak.currentStreak;
-        if (fetchedMessages.isNotEmpty) {
-          widget.chatRoom.messages = fetchedMessages;
+        );
+        if (mounted && fetchedMessages.isNotEmpty) {
+          setState(() {
+            widget.chatRoom.messages = fetchedMessages;
+          });
+          _scrollToBottom();
         }
-      });
-      _scrollToBottom();
-    } catch (e) {
-      debugPrint('Initial chat/streak sync note: $e');
+      } catch (e) {
+        debugPrint('Initial chat sync note: $e');
+      }
     } finally {
       if (mounted) setState(() => _isLoadingMessages = false);
     }
@@ -226,10 +233,11 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         );
       }
 
-      // 2. Increment streak counter in AWS (/streak_counter) for real logged-in users
+      // 2. Increment streak counter in AWS (/streak) for real logged-in users
+      StreakData? updatedStreak;
       int latestStreak = widget.chatRoom.currentStreak;
       if (_currentUserUuid != DummyChatData.currentUserId) {
-        final updatedStreak = await _streakProofService.recordCompletion(
+        updatedStreak = await _streakProofService.recordCompletion(
           uuid: _currentUserUuid,
         );
         latestStreak = updatedStreak.currentStreak;
@@ -253,10 +261,11 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       }
 
       if (!mounted) return;
-      final isUnlocked = latestStreak >= 3;
+      final isUnlocked = updatedStreak?.isStreakUnlocked ?? (latestStreak > 0);
+      final qualDays = updatedStreak?.qualificationStreak ?? latestStreak;
       final streakMsg = isUnlocked
           ? 'Proof approved! Streak is now $latestStreak days!'
-          : 'Proof approved! ($latestStreak/3 days toward starting your streak)';
+          : 'Proof approved! ($qualDays/3 days toward starting your streak)';
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(streakMsg)),
@@ -270,7 +279,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
   }
 
   Future<void> _handleNudge() async {
-    await sendText('👋 Hey ${widget.chatRoom.buddyName}, don\'t forget to submit today\'s proof!');
+    await sendText(
+      '👋 Hey ${widget.chatRoom.buddyName}, don\'t forget to submit today\'s proof!',
+    );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Nudged ${widget.chatRoom.buddyName}!')),

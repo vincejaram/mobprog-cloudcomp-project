@@ -1,3 +1,5 @@
+import 'package:buddy_system/features/notifications/providers/notification_provider.dart';
+import 'package:buddy_system/features/notifications/services/fcm_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -48,6 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _handleLogin() async {
     FocusScope.of(context).unfocus();
+
     final authProvider = context.read<AuthProvider>();
     authProvider.clearError();
 
@@ -62,6 +65,18 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!mounted) return;
 
     if (result.success) {
+      final user = authProvider.currentUser;
+      if (user != null) {
+        context.read<NotificationProvider>().startPolling(user.uuid);
+        final fcmToken = await FcmService.instance
+            .requestPermissionAndGetToken();
+        if (fcmToken != null) {
+          // connect to backend here
+          debugPrint('Ready to register FCM token for ${user.uuid}: $fcmToken');
+        }
+      }
+
+      if (!mounted) return;
       AppSnackBar.showSuccess(context, result.message);
       Navigator.of(context)
           .pushNamedAndRemoveUntil(AppRoutes.home, (route) => false);

@@ -23,14 +23,18 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveStreak = streakData?.currentStreak ?? chatRoom.currentStreak;
-    final bool isUnlocked = effectiveStreak >= 3;
-    final int freezeBalance = streakData?.freezeBalance ?? 1;
-    final int restoreBalance = streakData?.restoreBalance ?? 1;
+    final qualStreak = streakData?.qualificationStreak ?? 0;
+    final bool isUnlocked =
+        streakData?.isStreakUnlocked ?? (effectiveStreak > 0);
+    final int freezeBalance = streakData?.freezeBalance ?? 0;
+    final int restoreBalance = streakData?.restoreBalance ?? 0;
+    final bool canFreeze = streakData?.canUseFreeze ?? false;
+    final bool canRestore = streakData?.canUseRestore ?? false;
 
     Color streakColor = Colors.grey;
-    String statusText = effectiveStreak == 0
+    String statusText = qualStreak == 0
         ? '3 days to start streak'
-        : 'Day $effectiveStreak/3 to start streak';
+        : 'Day $qualStreak/3 to start streak';
 
     if (isUnlocked) {
       if (chatRoom.bothVerifiedToday || streakData?.streakStatus == 'active') {
@@ -40,6 +44,10 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         streakColor = Colors.amber.shade700;
         statusText = 'Waiting for daily proofs';
       }
+    } else if ((streakData?.brokenStreak ?? 0) > 0) {
+      streakColor = Colors.teal;
+      statusText =
+          'Streak broken (${streakData!.brokenStreak}d) — Restore available';
     }
 
     return AppBar(
@@ -68,7 +76,7 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              isUnlocked ? '🔥 $effectiveStreak' : '🔥 $effectiveStreak/3',
+              isUnlocked ? '🔥 $effectiveStreak' : '🔥 $qualStreak/3',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: isUnlocked ? streakColor : Colors.grey,
@@ -79,29 +87,33 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: 'Streak Freeze ($freezeBalance left)',
-          onPressed: isStreakActionLoading ? null : onFreezePressed,
+          tooltip: canFreeze
+              ? 'Streak Freeze ($freezeBalance left)'
+              : 'Streak Freeze (only available the day after a missed day)',
+          onPressed:
+              (isStreakActionLoading || !canFreeze) ? null : onFreezePressed,
           icon: Badge(
             label: Text('$freezeBalance'),
-            child: const Icon(Icons.ac_unit, size: 19, color: Colors.lightBlue),
+            child: Icon(
+              Icons.ac_unit,
+              size: 19,
+              color: canFreeze ? Colors.lightBlue : Colors.grey,
+            ),
           ),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: (streakData?.canUseRestore ?? false)
+          tooltip: canRestore
               ? 'Restore ended streak ($restoreBalance left)'
               : 'Streak Restore (only available when a streak ends)',
-          onPressed: (isStreakActionLoading || !(streakData?.canUseRestore ?? false))
-              ? null
-              : onRestorePressed,
+          onPressed:
+              (isStreakActionLoading || !canRestore) ? null : onRestorePressed,
           icon: Badge(
             label: Text('$restoreBalance'),
             child: Icon(
               Icons.restore,
               size: 19,
-              color: (streakData?.canUseRestore ?? false)
-                  ? Colors.teal
-                  : Colors.grey,
+              color: canRestore ? Colors.teal : Colors.grey,
             ),
           ),
         ),

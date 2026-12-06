@@ -7,6 +7,7 @@ import 'package:buddy_system/features/friends/screens/friends_screen.dart';
 import 'package:buddy_system/features/issue_reporting/issue_report_page.dart';
 import 'package:buddy_system/features/profile/screens/profile_screen.dart';
 import 'package:buddy_system/features/settings/screens/theme_settings_screen.dart';
+import 'package:buddy_system/features/notifications/screens/notifications_screen.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -53,6 +54,7 @@ class BuddySystemApp extends StatelessWidget {
           final userUuid = context.read<AuthProvider>().currentUser?.uuid ?? '';
           return IssueReportPage(userId: userUuid);
         },
+        AppRoutes.notifications: (_) => const NotificationsScreen(),
       },
     );
   }

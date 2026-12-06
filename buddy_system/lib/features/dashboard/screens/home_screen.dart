@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../config/app_config.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../notifications/providers/notification_provider.dart';
 
 enum _AccountMenuAction {
   streakChats,
@@ -29,6 +30,8 @@ class HomeScreen extends StatelessWidget {
     if (!confirmed || !context.mounted) return;
 
     await context.read<AuthProvider>().logout();
+    await context.read<NotificationProvider>().clearOnLogout();
+
     if (!context.mounted) return;
 
     Navigator.of(context).pushNamedAndRemoveUntil(
@@ -40,8 +43,18 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
-    final greetingName =
-        (user != null && user.firstName.isNotEmpty) ? user.firstName : 'Buddy';
+    final greetingName = (user != null && user.firstName.isNotEmpty)
+        ? user.firstName
+        : 'Buddy';
+
+    final notifProvider = context.watch<NotificationProvider>();
+    if (user != null && user.uuid.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) {
+          context.read<NotificationProvider>().startPolling(user.uuid);
+        }
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -53,6 +66,17 @@ class HomeScreen extends StatelessWidget {
             onPressed: () {
               Navigator.of(context).pushNamed(AppRoutes.streakChats);
             },
+          ),
+          IconButton(
+            tooltip: 'Notifications',
+            onPressed: () {
+              Navigator.of(context).pushNamed(AppRoutes.notifications);
+            },
+            icon: Badge(
+              isLabelVisible: notifProvider.unreadCount > 0,
+              label: Text('${notifProvider.unreadCount}'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
           ),
           PopupMenuButton<_AccountMenuAction>(
             icon: const Icon(Icons.account_circle_outlined),
@@ -145,11 +169,17 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 16),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.local_fire_department, color: Colors.deepOrange),
+                leading: const Icon(
+                  Icons.local_fire_department,
+                  color: Colors.deepOrange,
+                ),
                 title: const Text('Streak Chats'),
-                subtitle: const Text('Submit daily task proofs and keep your streaks alive'),
+                subtitle: const Text(
+                  'Submit daily task proofs and keep your streaks alive',
+                ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).pushNamed(AppRoutes.streakChats),
+                onTap: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.streakChats),
               ),
             ),
             const SizedBox(height: 8),
@@ -169,7 +199,8 @@ class HomeScreen extends StatelessWidget {
                 title: const Text('Report an Issue'),
                 subtitle: const Text('Submit bug reports or app feedback'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).pushNamed(AppRoutes.issueReport),
+                onTap: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.issueReport),
               ),
             ),
           ],
