@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../../config/app_config.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../camera_proof/widgets/quick_proof_helper.dart';
 
 enum _AccountMenuAction {
   streakChats,
@@ -37,11 +38,98 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  //reusable helper para sa malalaking action cards sa home screen para maximize yung screen space
+  Widget buildHomeActionCard({
+    required BuildContext context,
+    required IconData icon,
+    required Color iconColor,
+    required Color cardTintColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    var screenHeight = MediaQuery.sizeOf(context).height;
+    var screenWidth = MediaQuery.sizeOf(context).width;
+
+    return Expanded(
+      child: Card(
+        elevation: 2,
+        color: cardTintColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: screenWidth*0.05,
+              vertical: screenHeight*0.015,
+            ),
+            child: Row(
+              children: [
+                //malaking icon container para mas kita at madali i-tap
+                Container(
+                  padding: EdgeInsets.all(screenWidth*0.035),
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: iconColor,
+                    size: screenHeight*0.04,
+                  ),
+                ),
+                SizedBox(width: screenWidth*0.04),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: screenHeight*0.005),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.grey.shade700,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  size: screenHeight*0.035,
+                  color: Colors.grey.shade600,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthProvider>().currentUser;
-    final greetingName =
-        (user != null && user.firstName.isNotEmpty) ? user.firstName : 'Buddy';
+    var greetingName = 'Buddy';
+    if (user != null && user.firstName.isNotEmpty){
+      greetingName = user.firstName;
+    }
+
+    var screenWidth = MediaQuery.sizeOf(context).width;
+    var screenHeight = MediaQuery.sizeOf(context).height;
 
     return Scaffold(
       appBar: AppBar(
@@ -133,46 +221,78 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Welcome back, $greetingName!',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.local_fire_department, color: Colors.deepOrange),
-                title: const Text('Streak Chats'),
-                subtitle: const Text('Submit daily task proofs and keep your streaks alive'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).pushNamed(AppRoutes.streakChats),
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(screenWidth*0.05),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Welcome back, $greetingName!',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.people_outline_rounded),
-                title: const Text('Accountability Buddies'),
-                subtitle: const Text('Manage friends and buddy requests'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).pushNamed(AppRoutes.friends),
+              SizedBox(height: screenHeight*0.005),
+              Text(
+                'Stay consistent with your daily habits and accountability buddies.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade600,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.bug_report_outlined),
-                title: const Text('Report an Issue'),
-                subtitle: const Text('Submit bug reports or app feedback'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).pushNamed(AppRoutes.issueReport),
+              SizedBox(height: screenHeight*0.02),
+              //expanded cards para sakupin yung vertical space ng home screen
+              buildHomeActionCard(
+                context: context,
+                icon: Icons.local_fire_department,
+                iconColor: Colors.deepOrange,
+                cardTintColor: Colors.orange.shade50,
+                title: 'Streak Chats',
+                subtitle: 'Submit daily task proofs and keep your streaks alive',
+                onTap: () {
+                  Navigator.of(context).pushNamed(AppRoutes.streakChats);
+                },
               ),
-            ),
-          ],
+              SizedBox(height: screenHeight*0.015),
+              //quick proof button before accountability buddies para di na need pumasok sa specific chat
+              buildHomeActionCard(
+                context: context,
+                icon: Icons.add_a_photo_outlined,
+                iconColor: Colors.deepOrange,
+                cardTintColor: Colors.white,
+                title: 'Submit Quick Proof',
+                subtitle: 'Send today\'s proof to one or all buddies',
+                onTap: () {
+                  QuickProofHelper.startQuickProofFlow(context);
+                },
+              ),
+              SizedBox(height: screenHeight*0.015),
+              buildHomeActionCard(
+                context: context,
+                icon: Icons.people_outline_rounded,
+                iconColor: Colors.blue.shade700,
+                cardTintColor: Colors.white,
+                title: 'Accountability Buddies',
+                subtitle: 'Manage friends and buddy requests',
+                onTap: () {
+                  Navigator.of(context).pushNamed(AppRoutes.friends);
+                },
+              ),
+              SizedBox(height: screenHeight*0.015),
+              buildHomeActionCard(
+                context: context,
+                icon: Icons.bug_report_outlined,
+                iconColor: Colors.grey.shade800,
+                cardTintColor: Colors.white,
+                title: 'Report an Issue',
+                subtitle: 'Submit bug reports or app feedback',
+                onTap: () {
+                  Navigator.of(context).pushNamed(AppRoutes.issueReport);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

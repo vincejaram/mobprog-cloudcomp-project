@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../camera_proof/screens/confirm_proof_screen.dart';
 import '../../camera_proof/screens/take_picture_screen.dart';
 import '../services/streak_proof_service.dart';
 import '../widgets/chat_input_bar.dart';
@@ -206,14 +208,41 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     );
 
     if (resultPath == null || mounted == false) return;
+    await uploadAndSendImageProof(selectedTask, resultPath);
+  }
 
+  //pili ng existing photo sa gallery tas pasa sa ConfirmProofScreen para ma-compress bago i-send
+  void pickGalleryProof(UserTask selectedTask) async {
+    try {
+      var picker = ImagePicker();
+      var picked = await picker.pickImage(source: ImageSource.gallery);
+      if (picked == null || mounted == false) return;
+
+      var confirmedPath = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (context) => ConfirmProofScreen(imagePath: picked.path),
+        ),
+      );
+
+      if (confirmedPath == null || mounted == false) return;
+      await uploadAndSendImageProof(selectedTask, confirmedPath);
+    } catch (e) {
+      if (mounted == false) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gallery error: $e')),
+      );
+    }
+  }
+
+  //shared helper para sa camera at gallery image upload
+  Future<void> uploadAndSendImageProof(UserTask selectedTask, String imagePath) async {
     var proofText = 'Here is my proof for ${selectedTask.title}';
     ChatMessage proofMsg = ChatMessage(
       id: DateTime.now().toString(),
       senderId: currentUserUuid,
       text: proofText,
       timestamp: DateTime.now(),
-      imagePath: resultPath,
+      imagePath: imagePath,
       taskId: selectedTask.taskId,
       taskCategory: selectedTask.category,
       taskTitle: selectedTask.title,
@@ -231,7 +260,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       var s3Key = await streakProofService.submitProof(
         uuid: currentUserUuid,
         taskId: selectedTask.taskId,
-        imagePath: resultPath,
+        imagePath: imagePath,
       );
 
       // save sa chat messages table
@@ -241,7 +270,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         messageText: proofText,
         messageType: 'proof_pending',
         streakSnapshot: widget.chatRoom.currentStreak,
-        imagePath: resultPath,
+        imagePath: imagePath,
         proofImageKey: s3Key,
         taskId: selectedTask.taskId,
         taskCategory: selectedTask.category,
@@ -503,6 +532,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
             userTasks: myDailyTasks,
             onSendText: sendText,
             onCameraProofTap: takeProofPicture,
+            onGalleryProofTap: pickGalleryProof,
             onStepCounterProofTap: openStepCounterProof,
             onTimerProofTap: openLockedTimerProof,
           ),

@@ -5,6 +5,7 @@ class ChatInputBar extends StatefulWidget {
   final List<UserTask> userTasks;
   final Function(String text) onSendText;
   final Function(UserTask selectedTask) onCameraProofTap;
+  final Function(UserTask selectedTask)? onGalleryProofTap;
   final Function(UserTask selectedTask)? onStepCounterProofTap;
   final Function(UserTask selectedTask)? onTimerProofTap;
 
@@ -13,6 +14,7 @@ class ChatInputBar extends StatefulWidget {
     required this.userTasks,
     required this.onSendText,
     required this.onCameraProofTap,
+    this.onGalleryProofTap,
     this.onStepCounterProofTap,
     this.onTimerProofTap,
   });
@@ -38,7 +40,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     }
   }
 
-  //popup para pumili ng proof method (camera, step counter, or locked timer) after pumili ng task
+  //popup para pumili ng proof method (camera, gallery, step counter, or locked timer) after pumili ng task
   void openProofMethodDialog(UserTask selectedTask) {
     showDialog(
       context: context,
@@ -58,7 +60,19 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   widget.onCameraProofTap(selectedTask);
                 },
               ),
-              //option 2: step counter proof (ginagawa pa rn)
+              //option 2: gallery upload proof
+              ListTile(
+                leading: Icon(Icons.photo_library, color: Colors.purple),
+                title: Text('Upload from Gallery'),
+                subtitle: Text('Pick an existing photo'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  if (widget.onGalleryProofTap != null){
+                    widget.onGalleryProofTap!(selectedTask);
+                  }
+                },
+              ),
+              //option 3: step counter proof (ginagawa pa rn)
               ListTile(
                 leading: Icon(Icons.directions_walk, color: Colors.blue),
                 title: Text('Step Counter'),
@@ -70,7 +84,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   }
                 },
               ),
-              //option 3: locked in-app timer (bawal i-close hanggang matapos)
+              //option 4: locked in-app timer (bawal i-close hanggang matapos)
               ListTile(
                 leading: Icon(Icons.timer, color: Colors.green),
                 title: Text('In-App Focus Timer'),
@@ -155,7 +169,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       color: Colors.white,
       child: Row(
         children: [
-          //proof button para pumili ng task + proof type (camera / steps / timer)
+          //proof button para pumili ng task + proof type (camera / gallery / steps / timer)
           IconButton(
             icon: Icon(Icons.add_task, color: Colors.deepOrange),
             onPressed: () {

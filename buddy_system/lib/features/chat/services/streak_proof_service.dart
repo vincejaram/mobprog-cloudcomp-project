@@ -26,7 +26,7 @@ class StreakData {
     this.brokenStreak = 0,
   });
 
-  //3 days to activate  streak
+  //3 days to activate streak
   bool get isStreakUnlocked {
     if (currentStreak >= 3) {
       return true;
@@ -136,7 +136,7 @@ class StreakProofService {
         var item = Map<String, dynamic>.from(raw as Map);
         var msgType = item['messageType']?.toString() ?? 'text';
 
-        //mapping yung messageType string sa ProofStatus 
+        //mapping yung messageType string sa ProofStatus
         ProofStatus status = ProofStatus.none;
         if (msgType == 'proof_pending'){
           status = ProofStatus.pending;
@@ -156,6 +156,10 @@ class StreakProofService {
           senderId: item['senderUuid']?.toString() ?? '',
           text: item['messageText']?.toString() ?? '',
           timestamp: parsedTime,
+          proofImageKey: item['proofImageKey']?.toString(),
+          taskId: item['taskId']?.toString(),
+          taskCategory: item['taskCategory']?.toString(),
+          taskTitle: item['taskTitle']?.toString(),
           proofStatus: status,
         );
         parsedMessages.add(msg);
@@ -184,17 +188,32 @@ class StreakProofService {
     var chatId = buildPairChatId(senderUuid, buddyUuid);
     var uri = Uri.parse('${AppConfig.baseUrl}$sendStreakMessagePath');
 
+    Map<String, dynamic> bodyMap = {
+      'chatId': chatId,
+      'senderUuid': senderUuid,
+      'buddyUuid': buddyUuid,
+      'messageText': messageText,
+      'messageType': messageType,
+      'streakSnapshot': streakSnapshot,
+    };
+
+    if (proofImageKey != null && proofImageKey.isNotEmpty){
+      bodyMap['proofImageKey'] = proofImageKey;
+    }
+    if (taskId != null && taskId.isNotEmpty) {
+      bodyMap['taskId'] = taskId;
+    }
+    if (taskCategory != null && taskCategory.isNotEmpty){
+      bodyMap['taskCategory'] = taskCategory;
+    }
+    if (taskTitle != null && taskTitle.isNotEmpty) {
+      bodyMap['taskTitle'] = taskTitle;
+    }
+
     var res = await http.post(
       uri,
       headers: getHeaders(userUuid: senderUuid),
-      body: jsonEncode({
-        'chatId': chatId,
-        'senderUuid': senderUuid,
-        'buddyUuid': buddyUuid,
-        'messageText': messageText,
-        'messageType': messageType,
-        'streakSnapshot': streakSnapshot,
-      }),
+      body: jsonEncode(bodyMap),
     );
     var data = decodeBody(res.body);
 
@@ -305,31 +324,49 @@ class StreakProofService {
   Future<String> submitProof({
     required String uuid,
     required String taskId,
-    required String imagePath,
+    String? imagePath,
+    String proofType = 'image',
+    String? proofValue,
+    bool shareToFeed = false,
   }) async {
-    List<int> bytes = [];
-    //pag web blob url yung path so http.get gamit, pag mobile File readAsBytes
-    if (kIsWeb == true) {
-      var blobResponse = await http.get(Uri.parse(imagePath));
-      if (blobResponse.statusCode != 200) {
-        throw Exception('Could not read captured web image.');
-      }
-      bytes = blobResponse.bodyBytes;
-    } else {
-      bytes = await File(imagePath).readAsBytes();
+    Map<String, dynamic> payload = {
+      'uuid': uuid,
+      'taskid': taskId,
+      'proofType': proofType,
+      'shareToFeed': shareToFeed,
+    };
+
+    if (proofValue != null && proofValue.isNotEmpty){
+      payload['proofValue'] = proofValue;
     }
 
-    var base64Image = base64Encode(bytes);
+    if (proofType == 'image' && imagePath != null && imagePath.isNotEmpty) {
+      List<int> bytes = [];
+      //pag web blob url yung path so http.get gamit, pag mobile File readAsBytes
+      if (kIsWeb == true) {
+        var blobResponse = await http.get(Uri.parse(imagePath));
+        if (blobResponse.statusCode != 200) {
+          throw Exception('Could not read captured web image.');
+        }
+        bytes = blobResponse.bodyBytes;
+      } else {
+        bytes = await File(imagePath).readAsBytes();
+      }
+
+      //check na under 4.5mb limit ng api gateway (lalo na pag web)
+      if (bytes.length > 4 * 1024 * 1024) {
+        throw Exception('Image is over 4MB. Please pick a smaller photo.');
+      }
+
+      var base64Image = base64Encode(bytes);
+      payload['image'] = base64Image;
+    }
 
     var uri = Uri.parse('${AppConfig.baseUrl}$proofSubmissionPath');
     var res = await http.post(
       uri,
       headers: getHeaders(userUuid: uuid),
-      body: jsonEncode({
-        'uuid': uuid,
-        'taskid': taskId,
-        'image': base64Image,
-      }),
+      body: jsonEncode(payload),
     );
     var data = decodeBody(res.body);
 

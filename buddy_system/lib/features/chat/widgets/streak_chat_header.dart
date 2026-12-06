@@ -58,14 +58,15 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
       }
     }
 
-    var streakCounterLabel = '🔥 $effectiveStreak/3';
+    var streakCounterLabel = '$effectiveStreak/3';
     if (isUnlocked == true){
-      streakCounterLabel = '🔥 $effectiveStreak';
+      streakCounterLabel = '$effectiveStreak';
     }
 
-    Color counterTextColor = Colors.grey;
+    //icon gamit instead of 🔥 emoji para mag-change color (grey pag inactive, amber/orange pag active)
+    Color fireIconColor = Colors.grey;
     if (isUnlocked == true) {
-      counterTextColor = streakColor;
+      fireIconColor = streakColor;
     }
 
     //disabled yung restore pag active pa or wala pang 3 days, ma-unlock lang pag nag-end na
@@ -117,13 +118,24 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         Center(
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              streakCounterLabel,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: counterTextColor,
-                fontSize: 13,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.local_fire_department,
+                  size: 18,
+                  color: fireIconColor,
+                ),
+                SizedBox(width: 2),
+                Text(
+                  streakCounterLabel,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: fireIconColor,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
