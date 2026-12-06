@@ -1,3 +1,4 @@
+
 import json
 import os
 from datetime import date, datetime, timedelta
@@ -48,7 +49,8 @@ def get_streak(uuid):
             "lastCompletedDate": None,
             "freezeBalance": 1,
             "restoreBalance": 1,
-            "streakStatus": "inactive"
+            "streakStatus": "inactive",
+            "completionHistory": []
         }
 
     # Supply the approved starting balances for older records
@@ -56,6 +58,7 @@ def get_streak(uuid):
     item.setdefault("restoreBalance", 1)
     item.setdefault("currentStreak", 0)
     item.setdefault("longestStreak", 0)
+    item.setdefault("completionHistory", [])
 
     return item
 
@@ -73,6 +76,44 @@ def award_milestone_rewards(item, old_streak, new_streak):
         )
 
 
+def get_history(uuid):
+    result = table.get_item(Key={"uuid": uuid})
+    item = result.get("Item")
+
+    if not item:
+        return {
+            "uuid": uuid,
+            "completionHistory": [],
+            "freezeHistory": [],
+            "restoreHistory": []
+        }
+
+    return {
+        "uuid": uuid,
+        "completionHistory": item.get("completionHistory", []),
+        "freezeHistory": item.get("freezeHistory", []),
+        "restoreHistory": item.get("restoreHistory", [])
+    }
+
+
+def get_streak_status(uuid):
+    item = get_streak(uuid)
+
+    return {
+        "uuid": uuid,
+        "currentStreak": int(item.get("currentStreak", 0)),
+        "longestStreak": int(item.get("longestStreak", 0)),
+        "lastCompletedDate": item.get("lastCompletedDate"),
+        "freezeBalance": int(item.get("freezeBalance", 1)),
+        "restoreBalance": int(item.get("restoreBalance", 1)),
+        "streakStatus": item.get("streakStatus", "inactive"),
+        "brokenStreak": int(item.get("brokenStreak", 0)),
+        "brokenLastCompletedDate": item.get("brokenLastCompletedDate"),
+        "brokenDate": item.get("brokenDate"),
+        "updatedAt": item.get("updatedAt")
+    }
+
+
 def record_completion(uuid, completed_date):
     result = table.get_item(Key={"uuid": uuid})
     item = result.get("Item") or {"uuid": uuid}
@@ -83,6 +124,7 @@ def record_completion(uuid, completed_date):
     # Existing records receive the approved starting balances
     item.setdefault("freezeBalance", 1)
     item.setdefault("restoreBalance", 1)
+    item.setdefault("completionHistory", [])
 
     last_completed = item.get("lastCompletedDate")
 
@@ -120,6 +162,14 @@ def record_completion(uuid, completed_date):
     else:
         new_streak = 1
 
+    # Add the completion date to the history
+    completion_history = list(item.get("completionHistory", []))
+
+    if completed_date not in completion_history:
+        completion_history.append(completed_date)
+
+    item["completionHistory"] = completion_history
+
     item["currentStreak"] = new_streak
     item["longestStreak"] = max(longest_streak, new_streak)
     item["lastCompletedDate"] = completed_date
@@ -143,6 +193,7 @@ def record_completion(uuid, completed_date):
     except ClientError as error:
         if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
             latest = table.get_item(Key={"uuid": uuid}).get("Item", {})
+
             if latest.get("lastCompletedDate") == completed_date:
                 return {
                     "message": "Streak already counted for this date.",
@@ -174,7 +225,9 @@ def lambda_handler(event, context):
             )
 
         if http_method == "OPTIONS":
-            return response(200, {"message": "CORS preflight successful."})
+            return response(200, {
+                "message": "CORS preflight successful."
+            })
 
         if http_method == "GET":
             query_params = event.get("queryStringParameters") or {}
@@ -183,6 +236,26 @@ def lambda_handler(event, context):
             if not uuid:
                 return response(400, {
                     "error": "Missing uuid query parameter."
+                })
+
+            path = (
+                event.get("rawPath")
+                or event.get("path")
+                or event.get("requestContext", {})
+                .get("http", {})
+                .get("path", "")
+            )
+
+            if path.endswith("/history"):
+                return response(200, {
+                    "message": "Streak history retrieved.",
+                    "history": get_history(uuid)
+                })
+
+            if path.endswith("/status"):
+                return response(200, {
+                    "message": "Streak status retrieved.",
+                    "status": get_streak_status(uuid)
                 })
 
             return response(200, {
