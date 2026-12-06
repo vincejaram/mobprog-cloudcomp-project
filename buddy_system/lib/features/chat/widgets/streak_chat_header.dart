@@ -22,24 +22,74 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveStreak = streakData?.currentStreak ?? chatRoom.currentStreak;
-    final bool isUnlocked = effectiveStreak >= 3;
-    final int freezeBalance = streakData?.freezeBalance ?? 1;
-    final int restoreBalance = streakData?.restoreBalance ?? 1;
+    //use live streak galing aws pag loaded na, fallback sa local chatRoom
+    int effectiveStreak = chatRoom.currentStreak;
+    if (streakData != null) {
+      effectiveStreak = streakData!.currentStreak;
+    }
 
+    //3 days muna bago  streak
+    bool isUnlocked = false;
+    if (effectiveStreak >= 3){
+      isUnlocked = true;
+    }
+
+    int freezeBalance = 1;
+    int restoreBalance = 1;
+    if (streakData != null) {
+      freezeBalance = streakData!.freezeBalance;
+      restoreBalance = streakData!.restoreBalance;
+    }
+
+    //setting status text at kulay sa ilalim ng pangalan ng buddy
     Color streakColor = Colors.grey;
-    String statusText = effectiveStreak == 0
-        ? '3 days to start streak'
-        : 'Day $effectiveStreak/3 to start streak';
+    var statusText = 'Day $effectiveStreak/3 to start streak';
+    if (effectiveStreak == 0) {
+      statusText = '3 days to start streak';
+    }
 
-    if (isUnlocked) {
-      if (chatRoom.bothVerifiedToday || streakData?.streakStatus == 'active') {
+    if (isUnlocked == true) {
+      if (chatRoom.bothVerifiedToday == true || streakData?.streakStatus == 'active') {
         streakColor = Colors.deepOrange;
         statusText = 'Streak active ($effectiveStreak days)!';
       } else {
         streakColor = Colors.amber.shade700;
         statusText = 'Waiting for daily proofs';
       }
+    }
+
+    var streakCounterLabel = '🔥 $effectiveStreak/3';
+    if (isUnlocked == true){
+      streakCounterLabel = '🔥 $effectiveStreak';
+    }
+
+    Color counterTextColor = Colors.grey;
+    if (isUnlocked == true) {
+      counterTextColor = streakColor;
+    }
+
+    //disabled yung restore pag active pa or wala pang 3 days, ma-unlock lang pag nag-end na
+    bool canRestore = false;
+    if (streakData != null && streakData!.canUseRestore == true) {
+      canRestore = true;
+    }
+
+    var restoreTooltip = 'Streak Restore (only available when a streak ends)';
+    Color restoreIconColor = Colors.grey;
+    if (canRestore == true){
+      restoreTooltip = 'Restore ended streak ($restoreBalance left)';
+      restoreIconColor = Colors.teal;
+    }
+
+    //disable muna freeze/restore buttons habang nag-loload pa api call
+    VoidCallback? activeFreezeCallback;
+    if (isStreakActionLoading == false) {
+      activeFreezeCallback = onFreezePressed;
+    }
+
+    VoidCallback? activeRestoreCallback;
+    if (isStreakActionLoading == false && canRestore == true) {
+      activeRestoreCallback = onRestorePressed;
     }
 
     return AppBar(
@@ -51,7 +101,7 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         children: [
           Text(
             chatRoom.buddyName,
-            style: const TextStyle(fontSize: 15),
+            style: TextStyle(fontSize: 15),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -66,12 +116,12 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
       actions: [
         Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              isUnlocked ? '🔥 $effectiveStreak' : '🔥 $effectiveStreak/3',
+              streakCounterLabel,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: isUnlocked ? streakColor : Colors.grey,
+                color: counterTextColor,
                 fontSize: 13,
               ),
             ),
@@ -80,41 +130,37 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         IconButton(
           visualDensity: VisualDensity.compact,
           tooltip: 'Streak Freeze ($freezeBalance left)',
-          onPressed: isStreakActionLoading ? null : onFreezePressed,
+          onPressed: activeFreezeCallback,
           icon: Badge(
             label: Text('$freezeBalance'),
-            child: const Icon(Icons.ac_unit, size: 19, color: Colors.lightBlue),
+            child: Icon(Icons.ac_unit, size: 19, color: Colors.lightBlue),
           ),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: (streakData?.canUseRestore ?? false)
-              ? 'Restore ended streak ($restoreBalance left)'
-              : 'Streak Restore (only available when a streak ends)',
-          onPressed: (isStreakActionLoading || !(streakData?.canUseRestore ?? false))
-              ? null
-              : onRestorePressed,
+          tooltip: restoreTooltip,
+          onPressed: activeRestoreCallback,
           icon: Badge(
             label: Text('$restoreBalance'),
             child: Icon(
               Icons.restore,
               size: 19,
-              color: (streakData?.canUseRestore ?? false)
-                  ? Colors.teal
-                  : Colors.grey,
+              color: restoreIconColor,
             ),
           ),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          icon: const Icon(Icons.notifications_active, size: 19),
+          icon: Icon(Icons.notifications_active, size: 19),
           tooltip: 'Nudge buddy',
-          onPressed: onNudgePressed,
+          onPressed: () {
+            onNudgePressed();
+          },
         ),
       ],
     );
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => Size.fromHeight(kToolbarHeight);
 }

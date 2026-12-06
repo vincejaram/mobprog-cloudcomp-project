@@ -1,7 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
 import 'app.dart';
 import 'config/app_config.dart';
 import 'features/auth/providers/auth_provider.dart';

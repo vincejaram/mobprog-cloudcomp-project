@@ -1,7 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../friends/providers/friends_provider.dart';
@@ -18,103 +17,143 @@ class StreakChatListScreen extends StatefulWidget {
 }
 
 class _StreakChatListScreenState extends State<StreakChatListScreen> {
-  final List<StreakChatRoom> _fallbackChats = DummyChatData.getDummyChats();
-  bool _hasRequestedFriends = false;
+  // dummy chats muna FOR TESTING LANG pag wala pang accepted friends sa db
+  var fallbackChats = DummyChatData.getDummyChats();
+  bool hasRequestedFriends = false;
 
+  //load accepted friends once open ng screen
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (!_hasRequestedFriends) {
-      _hasRequestedFriends = true;
-      final userUuid = context.read<AuthProvider>().currentUser?.uuid;
-      final friendsProvider = context.read<FriendsProvider>();
-      if (userUuid != null &&
-          userUuid.isNotEmpty &&
-          friendsProvider.acceptedFriends.isEmpty &&
-          !friendsProvider.isLoadingFriends) {
-        Future.microtask(() {
-          if (mounted) {
-            friendsProvider.loadFriends(userUuid);
-          }
-        });
+    if (hasRequestedFriends == false) {
+      hasRequestedFriends = true;
+      var userUuid = context.read<AuthProvider>().currentUser?.uuid;
+      var friendsProvider = context.read<FriendsProvider>();
+      if (userUuid != null && userUuid.isNotEmpty) {
+        if (friendsProvider.acceptedFriends.isEmpty && friendsProvider.isLoadingFriends == false) {
+          Future.microtask(() {
+            if (mounted) {
+              friendsProvider.loadFriends(userUuid);
+            }
+          });
+        }
       }
+    }
+  }
+
+  //buksan chat room with napiling buddy then refresh pag balik
+  void openChatRoom(StreakChatRoom room) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => StreakChatScreen(
+          chatRoom: room,
+          camera: widget.camera,
+        ),
+      ),
+    );
+
+    if (mounted) {
+      setState(() {});
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final currentUserUuid =
-        context.watch<AuthProvider>().currentUser?.uuid ?? DummyChatData.currentUserId;
-    final accepted = context.watch<FriendsProvider>().acceptedFriends;
+    //kunin uuid ng naka-login, fallback sa dummy id (again, FOR TESTING LANG TO) pag wala
+    var currentUserUuid = DummyChatData.currentUserId;
+    var loggedUuid = context.watch<AuthProvider>().currentUser?.uuid;
+    if (loggedUuid != null && loggedUuid.isNotEmpty) {
+      currentUserUuid = loggedUuid;
+    }
 
-    final List<StreakChatRoom> chatList = accepted.isNotEmpty
-        ? accepted.map((friend) {
-            return StreakChatRoom(
-              chatId: StreakProofService.buildPairChatId(
-                currentUserUuid,
-                friend.friendUuid,
-              ),
-              buddyUuid: friend.friendUuid,
-              buddyName: friend.friendUsername,
-              buddyHandle: '@${friend.friendUsername}',
-              currentStreak: friend.streakCount,
-              bothVerifiedToday: false,
-              messages: [],
-            );
-          }).toList()
-        : _fallbackChats;
+    var friendsProvider = context.watch<FriendsProvider>();
+    var accepted = friendsProvider.acceptedFriends;
+    bool isLoading = friendsProvider.isLoadingFriends;
+
+    //gawing chat rooms yung accepted friends, else gamitin yung fallbackChats
+    List<StreakChatRoom> chatList = [];
+    if (accepted.isNotEmpty) {
+      for (var friend in accepted) {
+        var pairId = StreakProofService.buildPairChatId(
+          currentUserUuid,
+          friend.friendUuid,
+        );
+        StreakChatRoom newRoom = StreakChatRoom(
+          chatId: pairId,
+          buddyUuid: friend.friendUuid,
+          buddyName: friend.friendUsername,
+          buddyHandle: '@${friend.friendUsername}',
+          currentStreak: friend.streakCount,
+          bothVerifiedToday: false,
+          messages: [],
+        );
+        chatList.add(newRoom);
+      }
+    } else {
+      chatList = fallbackChats;
+    }
+
+    Widget mainContent = ListView.builder(
+      itemCount: chatList.length,
+      itemBuilder: (context, index) {
+        var room = chatList[index];
+        var lastMessageText = 'Tap to chat or send today\'s task proof';
+        if (room.messages.isNotEmpty){
+          lastMessageText = room.messages.last.text;
+        }
+
+        //3 days muna to unlock streak fire parang tiktok lang
+        bool isStreakUnlocked = false;
+        if (room.currentStreak >= 3) {
+          isStreakUnlocked = true;
+        }
+
+        //orange lang yung apoy pag unlocked na tas verified pareho today
+        Color fireColor = Colors.grey;
+        if (isStreakUnlocked && room.bothVerifiedToday == true){
+          fireColor = Colors.deepOrange;
+        }
+
+        var firstLetter = 'B';
+        if (room.buddyName.isNotEmpty) {
+          firstLetter = room.buddyName[0].toUpperCase();
+        }
+
+        var streakLabel = '${room.currentStreak}/3';
+        if (isStreakUnlocked == true) {
+          streakLabel = room.currentStreak.toString();
+        }
+
+        return ListTile(
+          leading: CircleAvatar(
+            child: Text(firstLetter),
+          ),
+          title: Text(room.buddyName),
+          subtitle: Text(lastMessageText),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.local_fire_department, color: fireColor),
+              SizedBox(width: (MediaQuery.sizeOf(context).width)*0.01),
+              Text(streakLabel),
+            ],
+          ),
+          onTap: () {
+            openChatRoom(room);
+          },
+        );
+      },
+    );
+
+    if (isLoading == true){
+      mainContent = Center(
+        child: CircularProgressIndicator(),
+      );
+    }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Streak Chats')),
-      body: ListView.builder(
-        itemCount: chatList.length,
-        itemBuilder: (context, index) {
-          final StreakChatRoom room = chatList[index];
-          final String lastMessageText = room.messages.isNotEmpty
-              ? room.messages.last.text
-              : 'Tap to chat or send today\'s task proof';
-
-          final bool isStreakUnlocked = room.currentStreak >= 3;
-          final Color fireColor = (isStreakUnlocked && room.bothVerifiedToday)
-              ? Colors.deepOrange
-              : Colors.grey;
-
-          return ListTile(
-            leading: CircleAvatar(
-              child: Text(
-                room.buddyName.isNotEmpty ? room.buddyName[0].toUpperCase() : 'B',
-              ),
-            ),
-            title: Text(room.buddyName),
-            subtitle: Text(lastMessageText),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.local_fire_department, color: fireColor),
-                const SizedBox(width: 4),
-                Text(
-                  isStreakUnlocked
-                      ? room.currentStreak.toString()
-                      : '${room.currentStreak}/3',
-                ),
-              ],
-            ),
-            onTap: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => StreakChatScreen(
-                    chatRoom: room,
-                    camera: widget.camera,
-                  ),
-                ),
-              );
-
-              if (mounted) setState(() {});
-            },
-          );
-        },
-      ),
+      appBar: AppBar(title: Text('Streak Chats')),
+      body: mainContent,
     );
   }
 }

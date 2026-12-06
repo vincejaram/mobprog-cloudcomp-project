@@ -26,31 +26,50 @@ class StreakData {
     this.brokenStreak = 0,
   });
 
-  /// Streak officially activates/displays once 3 consecutive days are completed.
-  bool get isStreakUnlocked => currentStreak >= 3;
-
-  bool get canUseFreeze {
-    if (freezeBalance <= 0 || currentStreak <= 0 || lastCompletedDate == null) {
-      return false;
+  //3 days to activate  streak
+  bool get isStreakUnlocked {
+    if (currentStreak >= 3) {
+      return true;
     }
-    final last = DateTime.tryParse(lastCompletedDate!);
-    if (last == null) return false;
-    final today = DateTime.now();
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final diff = todayDate.difference(DateTime(last.year, last.month, last.day)).inDays;
-    return diff == 2;
+    return false;
   }
 
-  bool get canUseRestore {
-    if (restoreBalance <= 0) return false;
-    if (brokenStreak > 0 || streakStatus == 'broken') return true;
-    if (lastCompletedDate == null || currentStreak <= 0) return false;
-    final last = DateTime.tryParse(lastCompletedDate!);
+  //chine-check yung lastCompletedDate vs today, eligible lang mag-freeze pag 1 day missed (diff == 2)
+  bool get canUseFreeze {
+    if (freezeBalance <= 0 || currentStreak <= 0 || lastCompletedDate == null){
+      return false;
+    }
+    var last = DateTime.tryParse(lastCompletedDate!);
     if (last == null) return false;
-    final today = DateTime.now();
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final diff = todayDate.difference(DateTime(last.year, last.month, last.day)).inDays;
-    return diff >= 2;
+    var today = DateTime.now();
+    var todayDate = DateTime(today.year, today.month, today.day);
+    var lastDate = DateTime(last.year, last.month, last.day);
+    var diff = todayDate.difference(lastDate).inDays;
+    if (diff == 2) {
+      return true;
+    }
+    return false;
+  }
+
+  //disabled yung restore pag active pa, ma-unlock lang pag nag-end na yung streak tas may restore balance pa
+  bool get canUseRestore {
+    if (restoreBalance <= 0) {
+      return false;
+    }
+    if (brokenStreak > 0 || streakStatus == 'broken'){
+      return true;
+    }
+    if (lastCompletedDate == null || currentStreak <= 0) return false;
+    var last = DateTime.tryParse(lastCompletedDate!);
+    if (last == null) return false;
+    var today = DateTime.now();
+    var todayDate = DateTime(today.year, today.month, today.day);
+    var lastDate = DateTime(last.year, last.month, last.day);
+    var diff = todayDate.difference(lastDate).inDays;
+    if (diff >= 2) {
+      return true;
+    }
+    return false;
   }
 
   factory StreakData.fromJson(Map<String, dynamic> json) {
@@ -68,33 +87,36 @@ class StreakData {
 }
 
 class StreakProofService {
-  // Update these route paths if API Gateway uses different names
-  static const String _proofSubmissionPath = '/proof_submission';
-  static const String _proofApprovalPath = '/proof_approval';
-  static const String _streakCounterPath = '/streak_counter';
-  static const String _streakFreezePath = '/streak_freeze';
-  static const String _streakRestorePath = '/streak_restore';
-  static const String _getStreakMessagePath = '/streak-messages';
-  static const String _sendStreakMessagePath = '/streak-messages';
+  //endpoints
+  static const String proofSubmissionPath = '/proof_submission';
+  static const String proofApprovalPath = '/proof_approval';
+  static const String streakCounterPath = '/streak_counter';
+  static const String streakFreezePath = '/streak_freeze';
+  static const String streakRestorePath = '/streak_restore';
+  static const String getStreakMessagePath = '/streak-messages';
+  static const String sendStreakMessagePath = '/streak-messages';
 
-  /// Matches Python's build_pair_chat_id(user_a, user_b)
+  //pinagsasama yung dalwang uuid alphabetically para pareho chatId nila
   static String buildPairChatId(String userA, String userB) {
-    final ordered = [userA, userB]..sort();
+    var ordered = [userA, userB];
+    ordered.sort();
     return '${ordered[0]}_${ordered[1]}';
   }
 
-  Map<String, String> _headers({String? userUuid}) => const {
-        'Content-Type': 'application/json',
-      };
+  Map<String, String> getHeaders({String? userUuid}) {
+    return {
+      'Content-Type': 'application/json',
+    };
+  }
 
-  /// 1. GET /streak-messages?userUuid=...&buddyUuid=...&limit=50
+  //get chat messages ng buddies from db
   Future<List<ChatMessage>> fetchStreakMessages({
     required String userUuid,
     required String buddyUuid,
     int limit = 50,
   }) async {
-    final chatId = buildPairChatId(userUuid, buddyUuid);
-    final uri = Uri.parse('${AppConfig.baseUrl}$_getStreakMessagePath').replace(
+    var chatId = buildPairChatId(userUuid, buddyUuid);
+    var uri = Uri.parse('${AppConfig.baseUrl}$getStreakMessagePath').replace(
       queryParameters: {
         'chatId': chatId,
         'userUuid': userUuid,
@@ -103,39 +125,49 @@ class StreakProofService {
       },
     );
 
-    final res = await http.get(uri, headers: _headers(userUuid: userUuid));
-    final data = _decodeBody(res.body);
+    var res = await http.get(uri, headers: getHeaders(userUuid: userUuid));
+    var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['messages'] is List) {
-      final rawList = data['messages'] as List;
-      return rawList.map((raw) {
-        final item = Map<String, dynamic>.from(raw as Map);
-        final msgType = item['messageType']?.toString() ?? 'text';
+      var rawList = data['messages'] as List;
+      List<ChatMessage> parsedMessages = [];
 
+      for (var raw in rawList) {
+        var item = Map<String, dynamic>.from(raw as Map);
+        var msgType = item['messageType']?.toString() ?? 'text';
+
+        //mapping yung messageType string sa ProofStatus 
         ProofStatus status = ProofStatus.none;
-        if (msgType == 'proof_pending') {
+        if (msgType == 'proof_pending'){
           status = ProofStatus.pending;
         } else if (msgType == 'proof_approved') {
           status = ProofStatus.approved;
-        } else if (msgType == 'proof_rejected') {
+        } else if (msgType == 'proof_rejected'){
           status = ProofStatus.rejected;
         }
 
-        return ChatMessage(
+        var parsedTime = DateTime.tryParse(item['createdAt']?.toString() ?? '');
+        if (parsedTime == null) {
+          parsedTime = DateTime.now();
+        }
+
+        ChatMessage msg = ChatMessage(
           id: item['messageId']?.toString() ?? DateTime.now().toString(),
           senderId: item['senderUuid']?.toString() ?? '',
           text: item['messageText']?.toString() ?? '',
-          timestamp: DateTime.tryParse(item['createdAt']?.toString() ?? '') ??
-              DateTime.now(),
+          timestamp: parsedTime,
           proofStatus: status,
         );
-      }).toList();
+        parsedMessages.add(msg);
+      }
+
+      return parsedMessages;
     }
 
     throw Exception(data['message'] ?? 'Failed to load chat messages.');
   }
 
-  /// 2. POST /streak-messages
+  //save new message to db
   Future<ChatMessage> sendStreakMessage({
     required String senderUuid,
     required String buddyUuid,
@@ -149,12 +181,12 @@ class StreakProofService {
     String? taskTitle,
     ProofStatus proofStatus = ProofStatus.none,
   }) async {
-    final chatId = buildPairChatId(senderUuid, buddyUuid);
-    final uri = Uri.parse('${AppConfig.baseUrl}$_sendStreakMessagePath');
+    var chatId = buildPairChatId(senderUuid, buddyUuid);
+    var uri = Uri.parse('${AppConfig.baseUrl}$sendStreakMessagePath');
 
-    final res = await http.post(
+    var res = await http.post(
       uri,
-      headers: _headers(userUuid: senderUuid),
+      headers: getHeaders(userUuid: senderUuid),
       body: jsonEncode({
         'chatId': chatId,
         'senderUuid': senderUuid,
@@ -164,19 +196,24 @@ class StreakProofService {
         'streakSnapshot': streakSnapshot,
       }),
     );
-    final data = _decodeBody(res.body);
+    var data = decodeBody(res.body);
 
     if (res.statusCode == 200) {
-      final saved = data['data'] is Map
-          ? Map<String, dynamic>.from(data['data'] as Map)
-          : <String, dynamic>{};
+      Map<String, dynamic> saved = {};
+      if (data['data'] is Map) {
+        saved = Map<String, dynamic>.from(data['data'] as Map);
+      }
+
+      var savedTime = DateTime.tryParse(saved['createdAt']?.toString() ?? '');
+      if (savedTime == null) {
+        savedTime = DateTime.now();
+      }
 
       return ChatMessage(
         id: saved['messageId']?.toString() ?? DateTime.now().toString(),
         senderId: senderUuid,
         text: messageText,
-        timestamp: DateTime.tryParse(saved['createdAt']?.toString() ?? '') ??
-            DateTime.now(),
+        timestamp: savedTime,
         imagePath: imagePath,
         proofImageKey: proofImageKey,
         taskId: taskId,
@@ -189,12 +226,12 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to send message.');
   }
 
-  /// 3. GET /streak_counter?uuid=<uuid>
+  //getting current streak info ng user
   Future<StreakData> fetchStreak(String uuid) async {
-    final uri = Uri.parse('${AppConfig.baseUrl}$_streakCounterPath')
+    var uri = Uri.parse('${AppConfig.baseUrl}$streakCounterPath')
         .replace(queryParameters: {'uuid': uuid});
-    final res = await http.get(uri, headers: _headers(userUuid: uuid));
-    final data = _decodeBody(res.body);
+    var res = await http.get(uri, headers: getHeaders(userUuid: uuid));
+    var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['streak'] != null) {
       return StreakData.fromJson(Map<String, dynamic>.from(data['streak']));
@@ -202,21 +239,23 @@ class StreakProofService {
     throw Exception(data['error'] ?? data['message'] ?? 'Failed to load streak.');
   }
 
-  /// 4. POST /streak_counter
+  //increment streak count pag approved na task
   Future<StreakData> recordCompletion({
     required String uuid,
     String? completedDate,
   }) async {
-    final uri = Uri.parse('${AppConfig.baseUrl}$_streakCounterPath');
-    final payload = <String, dynamic>{'uuid': uuid};
-    if (completedDate != null) payload['completedDate'] = completedDate;
+    var uri = Uri.parse('${AppConfig.baseUrl}$streakCounterPath');
+    Map<String, dynamic> payload = {'uuid': uuid};
+    if (completedDate != null) {
+      payload['completedDate'] = completedDate;
+    }
 
-    final res = await http.post(
+    var res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: getHeaders(userUuid: uuid),
       body: jsonEncode(payload),
     );
-    final data = _decodeBody(res.body);
+    var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['streak'] != null) {
       return StreakData.fromJson(Map<String, dynamic>.from(data['streak']));
@@ -224,15 +263,15 @@ class StreakProofService {
     throw Exception(data['error'] ?? data['message'] ?? 'Failed to update streak.');
   }
 
-  /// 5. POST /streak_freeze
+  //calling /streak_freeze endpoint
   Future<({String message, StreakData streak})> applyFreeze(String uuid) async {
-    final uri = Uri.parse('${AppConfig.baseUrl}$_streakFreezePath');
-    final res = await http.post(
+    var uri = Uri.parse('${AppConfig.baseUrl}$streakFreezePath');
+    var res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: getHeaders(userUuid: uuid),
       body: jsonEncode({'uuid': uuid}),
     );
-    final data = _decodeBody(res.body);
+    var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['streak'] != null) {
       return (
@@ -243,15 +282,15 @@ class StreakProofService {
     throw Exception(data['message'] ?? data['error'] ?? 'Could not apply freeze.');
   }
 
-  /// 6. POST /streak_restore
+  //calling /streak_restore endpoint
   Future<({String message, StreakData streak})> applyRestore(String uuid) async {
-    final uri = Uri.parse('${AppConfig.baseUrl}$_streakRestorePath');
-    final res = await http.post(
+    var uri = Uri.parse('${AppConfig.baseUrl}$streakRestorePath');
+    var res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: getHeaders(userUuid: uuid),
       body: jsonEncode({'uuid': uuid}),
     );
-    final data = _decodeBody(res.body);
+    var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['streak'] != null) {
       return (
@@ -262,15 +301,16 @@ class StreakProofService {
     throw Exception(data['message'] ?? data['error'] ?? 'Could not restore streak.');
   }
 
-  /// 7. POST /proof_submission
+  //convert image to base64 then send to aws s3 and db
   Future<String> submitProof({
     required String uuid,
     required String taskId,
     required String imagePath,
   }) async {
-    late final List<int> bytes;
-    if (kIsWeb) {
-      final blobResponse = await http.get(Uri.parse(imagePath));
+    List<int> bytes = [];
+    //pag web blob url yung path so http.get gamit, pag mobile File readAsBytes
+    if (kIsWeb == true) {
+      var blobResponse = await http.get(Uri.parse(imagePath));
       if (blobResponse.statusCode != 200) {
         throw Exception('Could not read captured web image.');
       }
@@ -279,53 +319,56 @@ class StreakProofService {
       bytes = await File(imagePath).readAsBytes();
     }
 
-    final base64Image = base64Encode(bytes);
+    var base64Image = base64Encode(bytes);
 
-    final uri = Uri.parse('${AppConfig.baseUrl}$_proofSubmissionPath');
-    final res = await http.post(
+    var uri = Uri.parse('${AppConfig.baseUrl}$proofSubmissionPath');
+    var res = await http.post(
       uri,
-      headers: _headers(userUuid: uuid),
+      headers: getHeaders(userUuid: uuid),
       body: jsonEncode({
         'uuid': uuid,
         'taskid': taskId,
         'image': base64Image,
       }),
     );
-    final data = _decodeBody(res.body);
+    var data = decodeBody(res.body);
 
     if (res.statusCode == 200) {
-      final innerData = data['data'] as Map<String, dynamic>?;
+      var innerData = data['data'] as Map<String, dynamic>?;
       return innerData?['proofImageKey']?.toString() ?? '';
     }
     throw Exception(data['message'] ?? 'Failed to submit proof.');
   }
 
-  /// 8. POST /proof_approval
+  //mark proof as approved sa backend
   Future<void> approveProof({
     required String taskOwnerUuid,
     required String taskId,
     required String approverFriendUuid,
   }) async {
-    final uri = Uri.parse('${AppConfig.baseUrl}$_proofApprovalPath');
-    final res = await http.post(
+    var uri = Uri.parse('${AppConfig.baseUrl}$proofApprovalPath');
+    var res = await http.post(
       uri,
-      headers: _headers(userUuid: approverFriendUuid),
+      headers: getHeaders(userUuid: approverFriendUuid),
       body: jsonEncode({
         'uuid': taskOwnerUuid,
         'taskid': taskId,
         'friendid': approverFriendUuid,
       }),
     );
-    final data = _decodeBody(res.body);
+    var data = decodeBody(res.body);
 
     if (res.statusCode != 200) {
       throw Exception(data['message'] ?? 'Failed to approve proof.');
     }
   }
 
-  Map<String, dynamic> _decodeBody(String raw) {
-    if (raw.isEmpty) return {};
-    final decoded = jsonDecode(raw);
+  //parse json response galing lambda (minsan naka-string body)
+  Map<String, dynamic> decodeBody(String raw) {
+    if (raw.isEmpty) {
+      return {};
+    }
+    var decoded = jsonDecode(raw);
     if (decoded is Map<String, dynamic>) {
       if (decoded['body'] is String) {
         return jsonDecode(decoded['body']) as Map<String, dynamic>;

@@ -18,6 +18,7 @@ class TakePictureScreen extends StatefulWidget {
 class TakePictureScreenState extends State<TakePictureScreen> {
   CameraController? _controller;
   Future<void>? _initializeControllerFuture;
+  // dito naka-save yung pic pag nag-take na ng pic, null pa pag live preview
   XFile? capturedImage;
 
   @override
@@ -26,8 +27,9 @@ class TakePictureScreenState extends State<TakePictureScreen> {
     startCamera();
   }
 
+  //setup ng camera controller then initialize lang
   Future<void> startCamera() async {
-    if (_controller != null) {
+    if (_controller != null){
       await _controller!.dispose();
     }
 
@@ -49,12 +51,13 @@ class TakePictureScreenState extends State<TakePictureScreen> {
     super.dispose();
   }
 
-  Future<void> capturePhoto() async {
+  //kuha pic pag cinlick capture button
+  void capturePhoto() async {
     try {
       await _initializeControllerFuture;
-      final image = await _controller!.takePicture();
+      var image = await _controller!.takePicture();
 
-      if (!mounted) return;
+      if (mounted == false) return;
 
       setState(() {
         capturedImage = image;
@@ -64,6 +67,7 @@ class TakePictureScreenState extends State<TakePictureScreen> {
     }
   }
 
+  //reset capturedImage para bumalik sa live camera preview
   Future<void> retakePhoto() async {
     setState(() {
       capturedImage = null;
@@ -71,11 +75,13 @@ class TakePictureScreenState extends State<TakePictureScreen> {
     await startCamera();
   }
 
-  Future<void> goToConfirmScreen() async {
-    if (capturedImage == null) return;
+  //punta  confirm proof screen para i-compress bago ibalik sa chat
+  void goToConfirmScreen() async {
+    if (capturedImage == null) {
+      return;
+    }
 
-    final resultPath = await Navigator.push(
-      context,
+    var resultPath = await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => ConfirmProofScreen(
           imagePath: capturedImage!.path,
@@ -83,10 +89,11 @@ class TakePictureScreenState extends State<TakePictureScreen> {
       ),
     );
 
-    if (!mounted) return;
+    if (mounted == false) return;
 
-    if (resultPath != null) {
-      Navigator.pop(context, resultPath);
+    //pag may binalik na path, pass to chat screen, or else retake
+    if (resultPath != null){
+      Navigator.of(context).pop(resultPath);
     } else {
       await retakePhoto();
     }
@@ -97,16 +104,22 @@ class TakePictureScreenState extends State<TakePictureScreen> {
     Widget previewWidget;
     Widget bottomBarWidget;
 
+    //pag wala pang pic, live preview + capture button muna
     if (capturedImage == null) {
       previewWidget = FutureBuilder<void>(
         future: _initializeControllerFuture,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.done &&
-              _controller != null &&
-              _controller!.value.isInitialized) {
+          bool isReady = false;
+          if (snapshot.connectionState == ConnectionState.done && _controller != null){
+            if (_controller!.value.isInitialized == true) {
+              isReady = true;
+            }
+          }
+
+          if (isReady == true) {
             return Center(child: CameraPreview(_controller!));
           } else {
-            return const Center(child: CircularProgressIndicator());
+            return Center(child: CircularProgressIndicator());
           }
         },
       );
@@ -116,44 +129,46 @@ class TakePictureScreenState extends State<TakePictureScreen> {
           capturePhoto();
         },
         backgroundColor: Colors.deepOrange,
-        child: const Icon(Icons.camera_alt, color: Colors.white),
+        child: Icon(Icons.camera_alt, color: Colors.white),
       );
     } else {
-      if (kIsWeb) {
+      //pag may captured pic na, show lang nng preview tas retake/use proof buttons
+      if (kIsWeb == true) {
         previewWidget = Center(child: Image.network(capturedImage!.path));
       } else {
         previewWidget = Center(child: Image.file(File(capturedImage!.path)));
       }
 
+      //expanded + minimumSize 0 din dito kasi nga nag-fi-freeze dati after mag-take ng pic
       bottomBarWidget = Row(
         children: [
           Expanded(
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: Colors.white,
-                side: const BorderSide(color: Colors.white),
-                minimumSize: const Size(0, 48),
+                side: BorderSide(color: Colors.white),
+                minimumSize: Size(0, 48),
               ),
               onPressed: () {
                 retakePhoto();
               },
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retake'),
+              icon: Icon(Icons.refresh),
+              label: Text('Retake'),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: (MediaQuery.sizeOf(context).width)*0.03),
           Expanded(
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.deepOrange,
                 foregroundColor: Colors.white,
-                minimumSize: const Size(0, 48),
+                minimumSize: Size(0, 48),
               ),
               onPressed: () {
                 goToConfirmScreen();
               },
-              icon: const Icon(Icons.check),
-              label: const Text('Use Proof'),
+              icon: Icon(Icons.check),
+              label: Text('Use Proof'),
             ),
           ),
         ],
@@ -163,14 +178,14 @@ class TakePictureScreenState extends State<TakePictureScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('Capture Task Proof'),
+        title: Text('Capture Task Proof'),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
       ),
       body: previewWidget,
       bottomNavigationBar: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
+          padding: EdgeInsets.all((MediaQuery.sizeOf(context).width)*0.04),
           child: bottomBarWidget,
         ),
       ),
