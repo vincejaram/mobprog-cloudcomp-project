@@ -1,5 +1,6 @@
 import json
 import boto3
+from boto3.dynamodb.conditions import Attr
 
 def lambda_handler(event, context):
     dynamodb = boto3.resource("dynamodb")
@@ -22,7 +23,37 @@ def lambda_handler(event, context):
                 "body": json.dumps({"message": "Missing required field: uuid"}),
             }
 
-        allowed_fields = ["username", "firstName", "lastName", "bio", "profilePicUrl"]
+        if "username" in body and body["username"]:
+            new_username = body["username"].strip()
+            body["username"] = new_username
+            existing_username = table.scan(
+                FilterExpression=Attr("username").eq(new_username) & Attr("uuid").ne(user_uuid),
+                ProjectionExpression="#u",
+                ExpressionAttributeNames={"#u": "uuid"},
+            )
+            if existing_username.get("Count", 0) > 0:
+                return {
+                    "statusCode": 400,
+                    "headers": headers,
+                    "body": json.dumps({"message": "Username already exists"}),
+                }
+
+        if "email" in body and body["email"]:
+            new_email = body["email"].strip()
+            body["email"] = new_email
+            existing_email = table.scan(
+                FilterExpression=Attr("email").eq(new_email) & Attr("uuid").ne(user_uuid),
+                ProjectionExpression="#u",
+                ExpressionAttributeNames={"#u": "uuid"},
+            )
+            if existing_email.get("Count", 0) > 0:
+                return {
+                    "statusCode": 400,
+                    "headers": headers,
+                    "body": json.dumps({"message": "Email already exists"}),
+                }
+
+        allowed_fields = ["username", "email", "firstName", "lastName", "bio", "profilePicUrl"]
         update_expr = []
         expr_names = {}
         expr_values = {}

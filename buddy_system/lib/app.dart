@@ -1,0 +1,59 @@
+import 'package:buddy_system/features/auth/providers/auth_provider.dart';
+import 'package:buddy_system/features/auth/screens/login_screen.dart';
+import 'package:buddy_system/features/auth/screens/signup_screen.dart';
+import 'package:buddy_system/features/chat/screens/streak_chat_list_screen.dart';
+import 'package:buddy_system/features/dashboard/screens/home_screen.dart';
+import 'package:buddy_system/features/friends/screens/friends_screen.dart';
+import 'package:buddy_system/features/issue_reporting/issue_report_page.dart';
+import 'package:buddy_system/features/profile/screens/profile_screen.dart';
+import 'package:buddy_system/features/settings/screens/theme_settings_screen.dart';
+import 'package:camera/camera.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import 'config/app_config.dart';
+
+class BuddySystemApp extends StatelessWidget {
+  final CameraDescription? camera;
+
+  const BuddySystemApp({super.key, this.camera});
+
+  @override
+  Widget build(BuildContext context) {
+    final themeProvider = context.watch<ThemeProvider>();
+    final authProvider = context.watch<AuthProvider>();
+
+    return MaterialApp(
+      title: 'BuddySystem',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: themeProvider.themeMode,
+      themeAnimationDuration: const Duration(milliseconds: 250),
+      themeAnimationCurve: Curves.easeInOut,
+      home: authProvider.isAuthenticated
+          ? const HomeScreen()
+          : const LoginScreen(),
+      routes: {
+        AppRoutes.login: (_) => const LoginScreen(),
+        AppRoutes.signup: (_) => const SignUpScreen(),
+        AppRoutes.home: (_) => const HomeScreen(),
+        AppRoutes.profile: (_) => const ProfileScreen(),
+        AppRoutes.friends: (_) => const FriendsScreen(),
+        AppRoutes.themeSettings: (_) => const ThemeSettingsScreen(),
+        AppRoutes.streakChats: (_) {
+          if (camera == null) {
+            return const Scaffold(
+              body: Center(child: Text('No camera available on this device.')),
+            );
+          }
+          return StreakChatListScreen(camera: camera!);
+        },
+        AppRoutes.issueReport: (context) {
+          final userUuid = context.read<AuthProvider>().currentUser?.uuid ?? '';
+          return IssueReportPage(userId: userUuid);
+        },
+      },
+    );
+  }
+}

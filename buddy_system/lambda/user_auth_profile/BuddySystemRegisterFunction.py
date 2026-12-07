@@ -25,27 +25,40 @@ def lambda_handler(event, context):
             "lastName",
         ]
         for field in required_fields:
-            if field not in body or not body[field]:
+            if field not in body or not str(body[field]).strip():
                 return {
                     "statusCode": 400,
                     "headers": headers,
                     "body": json.dumps({"message": f"Missing required field: {field}"}),
                 }
 
-        username = body["username"]
-        email = body["email"]
+        username = body["username"].strip()
+        email = body["email"].strip()
+        body["username"] = username
+        body["email"] = email
 
-        existing_user = table.scan(
-            FilterExpression=Attr("username").eq(username) | Attr("email").eq(email),
+        existing_username = table.scan(
+            FilterExpression=Attr("username").eq(username),
             ProjectionExpression="#u",
             ExpressionAttributeNames={"#u": "uuid"},
         )
-
-        if existing_user["Count"] > 0:
+        if existing_username.get("Count", 0) > 0:
             return {
                 "statusCode": 400,
                 "headers": headers,
-                "body": json.dumps({"message": "Username or email already exists"}),
+                "body": json.dumps({"message": "Username already exists"}),
+            }
+
+        existing_email = table.scan(
+            FilterExpression=Attr("email").eq(email),
+            ProjectionExpression="#u",
+            ExpressionAttributeNames={"#u": "uuid"},
+        )
+        if existing_email.get("Count", 0) > 0:
+            return {
+                "statusCode": 400,
+                "headers": headers,
+                "body": json.dumps({"message": "Email already exists"}),
             }
 
         if body.get("uuid") in [None, "", "0"]:
