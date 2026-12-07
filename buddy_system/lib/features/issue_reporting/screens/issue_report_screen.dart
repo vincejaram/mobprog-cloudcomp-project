@@ -1,18 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
-import 'issue_report_service.dart';
+import '../services/issue_report_service.dart';
 
-class IssueReportPage extends StatefulWidget {
-  const IssueReportPage({super.key, required this.userId});
+class IssueReportScreen extends StatefulWidget {
+  const IssueReportScreen({super.key, required this.userId});
 
   final String userId;
 
   @override
-  State<IssueReportPage> createState() => _IssueReportPageState();
+  State<IssueReportScreen> createState() => _IssueReportScreenState();
 }
 
-class _IssueReportPageState extends State<IssueReportPage> {
+class _IssueReportScreenState extends State<IssueReportScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();

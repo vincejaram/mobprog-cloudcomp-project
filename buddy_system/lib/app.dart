@@ -4,7 +4,7 @@ import 'package:buddy_system/features/auth/screens/signup_screen.dart';
 import 'package:buddy_system/features/chat/screens/streak_chat_list_screen.dart';
 import 'package:buddy_system/features/dashboard/screens/home_screen.dart';
 import 'package:buddy_system/features/friends/screens/friends_screen.dart';
-import 'package:buddy_system/features/issue_reporting/issue_report_page.dart';
+import 'package:buddy_system/features/issue_reporting/screens/issue_report_screen.dart';
 import 'package:buddy_system/features/profile/screens/profile_screen.dart';
 import 'package:buddy_system/features/settings/screens/theme_settings_screen.dart';
 import 'package:buddy_system/features/notifications/screens/notifications_screen.dart';
@@ -54,7 +54,7 @@ class BuddySystemApp extends StatelessWidget {
         },
         AppRoutes.issueReport: (context) {
           final userUuid = context.read<AuthProvider>().currentUser?.uuid ?? '';
-          return IssueReportPage(userId: userUuid);
+          return IssueReportScreen(userId: userUuid);
         },
         AppRoutes.notifications: (_) => const NotificationsScreen(),
       },
