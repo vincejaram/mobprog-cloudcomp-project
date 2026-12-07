@@ -90,6 +90,7 @@ class StreakProofService {
   //endpoints
   static const String proofSubmissionPath = '/proof_submission';
   static const String proofApprovalPath = '/proof_approval';
+  static const String autoApprovalPath = '/auto_approval';
   static const String streakCounterPath = '/streak_counter';
   static const String streakFreezePath = '/streak_freeze';
   static const String streakRestorePath = '/streak_restore';
@@ -324,49 +325,36 @@ class StreakProofService {
   Future<String> submitProof({
     required String uuid,
     required String taskId,
-    String? imagePath,
-    String proofType = 'image',
-    String? proofValue,
-    bool shareToFeed = false,
+    required String imagePath,
   }) async {
-    Map<String, dynamic> payload = {
-      'uuid': uuid,
-      'taskid': taskId,
-      'proofType': proofType,
-      'shareToFeed': shareToFeed,
-    };
-
-    if (proofValue != null && proofValue.isNotEmpty){
-      payload['proofValue'] = proofValue;
+    List<int> bytes = [];
+    //pag web blob url yung path so http.get gamit, pag mobile File readAsBytes
+    if (kIsWeb == true) {
+      var blobResponse = await http.get(Uri.parse(imagePath));
+      if (blobResponse.statusCode != 200) {
+        throw Exception('Could not read captured web image.');
+      }
+      bytes = blobResponse.bodyBytes;
+    } else {
+      bytes = await File(imagePath).readAsBytes();
     }
 
-    if (proofType == 'image' && imagePath != null && imagePath.isNotEmpty) {
-      List<int> bytes = [];
-      //pag web blob url yung path so http.get gamit, pag mobile File readAsBytes
-      if (kIsWeb == true) {
-        var blobResponse = await http.get(Uri.parse(imagePath));
-        if (blobResponse.statusCode != 200) {
-          throw Exception('Could not read captured web image.');
-        }
-        bytes = blobResponse.bodyBytes;
-      } else {
-        bytes = await File(imagePath).readAsBytes();
-      }
-
-      //check na under 4.5mb limit ng api gateway (lalo na pag web)
-      if (bytes.length > 4 * 1024 * 1024) {
-        throw Exception('Image is over 4MB. Please pick a smaller photo.');
-      }
-
-      var base64Image = base64Encode(bytes);
-      payload['image'] = base64Image;
+    //check na under 4.5mb limit ng api gateway (lalo na pag web)
+    if (bytes.length > 4 * 1024 * 1024) {
+      throw Exception('Image is over 4MB. Please pick a smaller photo.');
     }
+
+    var base64Image = base64Encode(bytes);
 
     var uri = Uri.parse('${AppConfig.baseUrl}$proofSubmissionPath');
     var res = await http.post(
       uri,
       headers: getHeaders(userUuid: uuid),
-      body: jsonEncode(payload),
+      body: jsonEncode({
+        'uuid': uuid,
+        'taskid': taskId,
+        'image': base64Image,
+      }),
     );
     var data = decodeBody(res.body);
 
@@ -397,6 +385,27 @@ class StreakProofService {
 
     if (res.statusCode != 200) {
       throw Exception(data['message'] ?? 'Failed to approve proof.');
+    }
+  }
+
+  //auto approve task pag natapos na yung step counter or focus timer
+  Future<void> autoApproveTask({
+    required String uuid,
+    required String taskId,
+  }) async {
+    var uri = Uri.parse('${AppConfig.baseUrl}$autoApprovalPath');
+    var res = await http.post(
+      uri,
+      headers: getHeaders(userUuid: uuid),
+      body: jsonEncode({
+        'uuid': uuid,
+        'taskid': taskId,
+      }),
+    );
+    var data = decodeBody(res.body);
+
+    if (res.statusCode != 200) {
+      throw Exception(data['message'] ?? 'Failed to auto-approve task.');
     }
   }
 

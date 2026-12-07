@@ -134,8 +134,8 @@ class DummyChatData {
       StreakChatRoom(
         chatId: 'chat_1',
         buddyUuid: 'user_buddy_1',
-        buddyName: 'Vince Jaramilla',
-        buddyHandle: '@vince_j',
+        buddyName: 'Sample User',
+        buddyHandle: '@sample_user',
         currentStreak: 12,
         bothVerifiedToday: false,
         messages: vinceMessages,
@@ -145,8 +145,8 @@ class DummyChatData {
       StreakChatRoom(
         chatId: 'chat_2',
         buddyUuid: 'user_buddy_2',
-        buddyName: 'Matthew Reyes',
-        buddyHandle: '@matthew_r',
+        buddyName: 'User Sample',
+        buddyHandle: '@user_sample',
         currentStreak: 5,
         bothVerifiedToday: true,
         messages: matthewMessages,

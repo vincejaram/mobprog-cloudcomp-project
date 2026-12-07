@@ -30,7 +30,7 @@ class QuickProofHelper {
     openTaskPicker(context, userUuid, tasks);
   }
 
-  // pili daily task
+  //step 1: pili muna ng daily task
   static void openTaskPicker(
     BuildContext context,
     String userUuid,
@@ -78,7 +78,7 @@ class QuickProofHelper {
     );
   }
 
-  // pili proof option (camera, gallery, step counter, or locked timer)
+  //step 2: pili ng proof option (camera, gallery, step counter, or locked timer)
   static void openProofTypeDialog(
     BuildContext context,
     String userUuid,
@@ -169,7 +169,7 @@ class QuickProofHelper {
     );
   }
 
-  //using existing TakePictureScreen -> ConfirmProofScreen flow
+  //gamitin yung existing TakePictureScreen -> ConfirmProofScreen flow
   static void pickFromCamera(
     BuildContext context,
     String userUuid,
@@ -244,7 +244,7 @@ class QuickProofHelper {
     }
   }
 
-  // pili sinong buddies (or all) to send to + share to feed toggle if i-add later on
+  //step 3: pili kung sinong buddies (or all) padadalhan
   static void openMultiBuddyDialog({
     required BuildContext context,
     required String userUuid,
@@ -263,7 +263,6 @@ class QuickProofHelper {
       }
     }
 
-    bool shareToFeed = true;
     bool isSending = false;
 
     showDialog(
@@ -278,7 +277,7 @@ class QuickProofHelper {
             }
 
             Widget friendsArea = Text(
-              'No accepted friends yet. You can still share this proof to the feed!',
+              'No accepted friends yet. Add buddies first to send proofs!',
               style: TextStyle(fontSize: 13, color: Colors.grey),
             );
 
@@ -354,19 +353,6 @@ class QuickProofHelper {
                     ),
                     SizedBox(height: (MediaQuery.sizeOf(context).height)*0.01),
                     friendsArea,
-                    Divider(),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('Share to Friends Feed'),
-                      subtitle: Text('Let friends see & cheer your task'),
-                      value: shareToFeed,
-                      activeColor: Colors.deepOrange,
-                      onChanged: (val) {
-                        setDialogState(() {
-                          shareToFeed = val;
-                        });
-                      },
-                    ),
                   ],
                 ),
               ),
@@ -387,10 +373,10 @@ class QuickProofHelper {
                   onPressed: isSending
                       ? null
                       : () async {
-                          if (selectedUuids.isEmpty && shareToFeed == false) {
+                          if (selectedUuids.isEmpty) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Pick at least 1 buddy or turn on Share to Feed!'),
+                                content: Text('Pick at least 1 buddy to send your proof!'),
                               ),
                             );
                             return;
@@ -407,7 +393,6 @@ class QuickProofHelper {
                               uuid: userUuid,
                               taskId: selectedTask.taskId,
                               imagePath: imagePath,
-                              shareToFeed: shareToFeed,
                             );
 
                             var proofText = 'Here is my proof for ${selectedTask.title}';
