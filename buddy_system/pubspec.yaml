@@ -1,3 +1,4 @@
+
 name: buddy_system
 description: "BuddySystem: Accountability Buddy Streak Tracker"
 publish_to: 'none'
@@ -11,6 +12,7 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Group dependencies
   provider: ^6.1.5+1
   shared_preferences: ^2.5.6
   google_fonts: ^9.0.0
@@ -20,9 +22,14 @@ dependencies:
   flutter_image_compress: ^2.3.0
   path_provider: ^2.1.4
   image_picker: ^1.1.0
+
+  # Issue Reporting
   http: ^1.6.0
   uuid: ^4.6.0
   package_info_plus: ^10.2.2
+
+  # Notifications
+  flutter_local_notifications: ^23.0.4
 
 dev_dependencies:
   flutter_test:
