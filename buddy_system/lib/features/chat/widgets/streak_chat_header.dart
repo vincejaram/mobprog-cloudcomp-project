@@ -28,9 +28,11 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
       effectiveStreak = streakData!.currentStreak;
     }
 
+    int qualStreak = streakData?.qualificationStreak ?? effectiveStreak;
+
     //3 days muna bago  streak
     bool isUnlocked = false;
-    if (effectiveStreak >= 3){
+    if (effectiveStreak >= 3 || streakData?.streakStatus == 'active') {
       isUnlocked = true;
     }
 
@@ -62,42 +64,7 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
           'Streak broken (${streakData!.brokenStreak}d) — Restore available';
     }
 
-    var streakCounterLabel = '$effectiveStreak/3';
-    if (isUnlocked == true){
-      streakCounterLabel = '$effectiveStreak';
-    }
-
-    //icon gamit instead of 🔥 emoji para mag-change color (grey pag inactive, amber/orange pag active)
-    Color fireIconColor = Colors.grey;
-    if (isUnlocked == true) {
-      fireIconColor = streakColor;
-    }
-
-    //disabled yung restore pag active pa or wala pang 3 days, ma-unlock lang pag nag-end na
-    bool canRestore = false;
-    if (streakData != null && streakData!.canUseRestore == true) {
-      canRestore = true;
-    }
-
-    var restoreTooltip = 'Streak Restore (only available when a streak ends)';
-    Color restoreIconColor = Colors.grey;
-    if (canRestore == true){
-      restoreTooltip = 'Restore ended streak ($restoreBalance left)';
-      restoreIconColor = Colors.teal;
-    }
-
-    //disable muna freeze/restore buttons habang nag-loload pa api call
-    VoidCallback? activeFreezeCallback;
-    if (isStreakActionLoading == false) {
-      activeFreezeCallback = onFreezePressed;
-    }
-
-    VoidCallback? activeRestoreCallback;
-    if (isStreakActionLoading == false && canRestore == true) {
-      activeRestoreCallback = onRestorePressed;
-    }
-
-    var streakCounterLabel = '$effectiveStreak/3';
+    var streakCounterLabel = '$qualStreak/3';
     if (isUnlocked == true){
       streakCounterLabel = '$effectiveStreak';
     }

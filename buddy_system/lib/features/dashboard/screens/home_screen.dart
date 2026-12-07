@@ -127,13 +127,20 @@ class HomeScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('BuddySystem'),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AppLogo(size: 28, showText: false),
+            const SizedBox(width: 10),
+            const Text('BuddySystem'),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Streaks',
             icon: const Icon(Icons.local_fire_department_outlined),
             onPressed: () {
-              // Navigate to Streak Chats once Vince's route is added
+              Navigator.of(context).pushNamed(AppRoutes.streakChats);
             },
           ),
           IconButton(
