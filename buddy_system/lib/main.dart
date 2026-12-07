@@ -1,3 +1,7 @@
+import 'package:buddy_system/features/notifications/services/fcm_service.dart';
+import 'package:buddy_system/config/firebase_options.dart';
+import 'package:camera/camera.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -5,12 +9,31 @@ import 'app.dart';
 import 'config/app_config.dart';
 import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/services/api_auth_service.dart';
+import 'features/friends/providers/friends_provider.dart';
+import 'features/friends/services/api_friends_service.dart';
+import 'features/profile/providers/profile_provider.dart';
+import 'features/profile/services/api_profile_service.dart';
+import 'features/notifications/providers/notification_provider.dart';
+import 'features/notifications/services/local_notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  final cameras = await availableCameras();
   final themeProvider = ThemeProvider();
-  await themeProvider.loadThemePreference();
+  final notificationProvider = NotificationProvider()..loadPreferences();
+
+  await LocalNotificationService.instance.initialize();
+
+  FcmService.instance.listenToForegroundMessages(
+    onForegroundMessage: (message) {
+      notificationProvider.handleIncomingFcmMessage(message);
+    },
+  );
 
   runApp(
     MultiProvider(
@@ -19,8 +42,19 @@ Future<void> main() async {
         ChangeNotifierProvider(
           create: (_) => AuthProvider(authService: ApiAuthService()),
         ),
+        ChangeNotifierProvider(
+          create: (_) => FriendsProvider(friendsService: ApiFriendsService()),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => ProfileProvider(profileService: ApiProfileService()),
+        ),
+        ChangeNotifierProvider(
+          create: (_) => NotificationProvider()..loadPreferences(),
+        ),
       ],
-      child: const BuddySystemApp(),
+      child: BuddySystemApp(
+        camera: cameras.isNotEmpty ? cameras.first : null,
+      ),
     ),
   );
 }

@@ -1,0 +1,148 @@
+import json
+import os
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import boto3
+from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
+
+TABLE_NAME = os.environ["TABLE_NAME"]
+TIMEZONE = ZoneInfo("Asia/Manila")
+
+dynamodb = boto3.resource("dynamodb")
+table = dynamodb.Table(TABLE_NAME)
+
+
+def response(status_code, body):
+    return {
+        "statusCode": status_code,
+        "headers": {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Allow-Methods": "POST,OPTIONS"
+        },
+        "body": json.dumps(body, default=str)
+    }
+
+
+def apply_freeze(uuid):
+    today = datetime.now(TIMEZONE).date()
+    missed_date = today - timedelta(days=1)
+    expected_last_completed = today - timedelta(days=2)
+
+    result = table.get_item(Key={"uuid": uuid})
+    item = result.get("Item")
+
+    if not item:
+        return response(404, {
+            "message": "No streak record found."
+        })
+
+    current_streak = int(item.get("currentStreak", 0))
+    freeze_balance = int(item.get("freezeBalance", 1))
+    last_completed = item.get("lastCompletedDate")
+
+    if current_streak <= 0 or not last_completed:
+        return response(400, {
+            "message": "There is no active streak to protect."
+        })
+
+    if freeze_balance <= 0:
+        return response(400, {
+            "message": "No streak freezes available."
+        })
+
+    if last_completed != expected_last_completed.isoformat():
+        return response(400, {
+            "message": "Freeze is only applicable when yesterday was missed."
+        })
+
+    missed_date_str = missed_date.isoformat()
+
+    freeze_history = item.get("freezeHistory", [])
+
+    if missed_date_str in freeze_history:
+        return response(400, {
+            "message": "This missed date has already been frozen."
+        })
+
+    freeze_history.append(missed_date_str)
+
+    updated_item = {
+        **item,
+        "uuid": uuid,
+        "currentStreak": current_streak,
+        "freezeBalance": freeze_balance - 1,
+        "lastCompletedDate": missed_date_str,
+        "freezeHistory": freeze_history,
+        "streakStatus": "active",
+        "lastFreezeDate": missed_date_str,
+        "updatedAt": datetime.now(TIMEZONE).isoformat()
+    }
+
+    try:
+        balance_condition = (
+            Attr("freezeBalance").eq(freeze_balance)
+            if "freezeBalance" in item
+            else Attr("freezeBalance").not_exists()
+        )
+
+        table.put_item(
+            Item=updated_item,
+            ConditionExpression=(
+                Attr("lastCompletedDate").eq(last_completed)
+                & balance_condition
+            )
+        )
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return response(409, {
+                "message": "The streak record changed during this request. Please refresh and retry."
+            })
+        raise
+
+    return response(200, {
+        "message": "Streak freeze successfully applied.",
+        "frozenDate": missed_date_str,
+        "streak": updated_item
+    })
+
+
+def lambda_handler(event, context):
+    try:
+        method = event.get("httpMethod", "")
+
+        if not method:
+            method = (
+                event.get("requestContext", {})
+                .get("http", {})
+                .get("method", "")
+            )
+
+        if method == "OPTIONS":
+            return response(200, {
+                "message": "CORS preflight successful."
+            })
+
+        body = event.get("body") or {}
+
+        if isinstance(body, str):
+            body = json.loads(body) if body else {}
+
+        uuid = body.get("uuid")
+
+        if not uuid:
+            return response(400, {
+                "error": "Missing uuid in request body."
+            })
+
+        return apply_freeze(uuid)
+
+    except Exception as error:
+        print("ERROR:", str(error))
+        return response(500, {
+            "error": "Internal server error."
+        })

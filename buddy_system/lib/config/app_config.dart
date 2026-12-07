@@ -2,6 +2,29 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class AppConfig {
+  AppConfig._();
+
+  static const String apiUrl = 'n2ifyru5ti.execute-api.ap-southeast-2.amazonaws.com';
+  static const String stage = '/dev';
+  static const String baseUrl = 'https://$apiUrl$stage';
+}
+
+class AppRoutes {
+  AppRoutes._();
+
+  static const String tasksReports = '/tasks-reports';
+  static const String login = '/login';
+  static const String signup = '/signup';
+  static const String home = '/home';
+  static const String profile = '/profile';
+  static const String friends = '/friends';
+  static const String themeSettings = '/theme-settings';
+  static const String streakChats = '/streak-chats';
+  static const String issueReport = '/issue-report';
+  static const String notifications = '/notifications';
+}
+
 class AppColors {
   AppColors._();
 
@@ -48,15 +71,6 @@ class AppSpacing {
   static const double xxl = 40.0;
 
   static const double radius = 12.0;
-}
-
-class AppRoutes {
-  AppRoutes._();
-
-  static const String login = '/login';
-  static const String signup = '/signup';
-  static const String home = '/home';
-  static const String themeSettings = '/theme-settings';
 }
 
 class AppTheme {
@@ -232,28 +246,28 @@ class AppTheme {
         displayColor: AppColors.darkTextPrim,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: AppColors.lightBg,
-        foregroundColor: AppColors.lightTextPrim,
+        backgroundColor: AppColors.darkBg,
+        foregroundColor: AppColors.darkTextPrim,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
         titleTextStyle: baseTextTheme.titleMedium?.copyWith(
           fontWeight: FontWeight.w700,
-          color: AppColors.lightTextPrim,
+          color: AppColors.darkTextPrim,
         ),
       ),
       cardTheme: CardThemeData(
-        color: AppColors.lightSurface,
+        color: AppColors.darkSurface,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radius),
-          side: BorderSide(color: AppColors.lightBorder),
+          side: BorderSide(color: AppColors.darkBorder),
         ),
         margin: EdgeInsets.zero,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.lightSurface,
+        fillColor: AppColors.darkSurface,
         contentPadding: EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: 16,
@@ -262,15 +276,15 @@ class AppTheme {
           color: AppColors.lightTextSec,
         ),
         labelStyle: baseTextTheme.bodyMedium?.copyWith(
-          color: AppColors.lightTextSec,
+          color: AppColors.darkTextSec,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radius),
-          borderSide: BorderSide(color: AppColors.lightBg),
+          borderSide: BorderSide(color: AppColors.darkBg),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radius),
-          borderSide: BorderSide(color: AppColors.lightBorder),
+          borderSide: BorderSide(color: AppColors.darkBorder),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radius),
@@ -301,7 +315,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primary,
-          side: BorderSide(color: AppColors.lightBg, width: 1.5),
+          side: BorderSide(color: AppColors.darkBg, width: 1.5),
           minimumSize: const Size(double.infinity, 54),
           shape: shape,
           textStyle: baseTextTheme.labelLarge?.copyWith(
@@ -312,18 +326,18 @@ class AppTheme {
       ),
       checkboxTheme: CheckboxThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-        side: BorderSide(color: AppColors.lightTextSec, width: 1.5),
+        side: BorderSide(color: AppColors.darkTextSec, width: 1.5),
         fillColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return AppColors.primary;
           return Colors.transparent;
         }),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: AppColors.lightSurface,
+        backgroundColor: AppColors.darkSurface,
         shape: shape,
       ),
       dividerTheme: DividerThemeData(
-        color: AppColors.lightBorder,
+        color: AppColors.darkBorder,
         thickness: 1,
       ),
     );
