@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'config/app_config.dart';
+import 'features/auth/providers/auth_provider.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/auth/screens/signup_screen.dart';
-// import 'features/dashboard/screens/home_screen.dart';
+import 'features/dashboard/screens/home_screen.dart';
 import 'features/settings/screens/theme_settings_screen.dart';
 
 class BuddySystemApp extends StatelessWidget {
@@ -26,9 +27,10 @@ class BuddySystemApp extends StatelessWidget {
       routes: {
         AppRoutes.login: (_) => const LoginScreen(),
         AppRoutes.signup: (_) => const SignUpScreen(),
-        AppRoutes.home: (_) => const Scaffold(
-          body: Center(child: Text('Home Screen COming Sooooon~')),
-        ),
+        AppRoutes.home: (context) {
+          final isLoggedIn = context.watch<AuthProvider>().isAuthenticated;
+          return isLoggedIn ? const HomeScreen() : const LoginScreen();
+        },
         AppRoutes.themeSettings: (_) => const ThemeSettingsScreen(),
       },
     );
