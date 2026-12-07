@@ -7,7 +7,7 @@ from botocore.exceptions import ClientError
 
 # This whole function receives an input from the frontend which should be uuid, taskid, and friendid
 # The function will only work when the frontend runs this and will always approve given that the variables given match
-# This function also requires that the tasks is listed as pending for approval and has an image proof
+# This function also requires that the tasks has an image proof
 # Will not work otherwise
 # API Gateway is under the BuddySystemAPI /proof_approval route
 
@@ -68,8 +68,7 @@ def lambda_handler(event, context):
         }
 
     # Approves task in DynamoDB
-    # if ever a task is approved and an image is no longer needed just remove this part:
-    # attribute_exists(proofImageKey) AND
+    # Now doesn't check if the task is pending to support multiple people approving the task
     
     now = int(time.time())
 
@@ -78,12 +77,11 @@ def lambda_handler(event, context):
             Key={"uuid": user_id, "taskid": task_id},
             UpdateExpression="SET approvalStatus = :approved",
             ConditionExpression=(
-                "attribute_exists(taskid) AND approvalStatus = :pending AND "
+                "attribute_exists(taskid) AND "
                 "attribute_exists(proofImageKey) AND expiresat > :now"
             ),
             ExpressionAttributeValues={
                 ":approved": "approved",
-                ":pending": "pending",
                 ":now": now,
             },
         )
