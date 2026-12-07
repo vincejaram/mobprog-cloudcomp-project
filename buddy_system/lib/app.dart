@@ -11,6 +11,7 @@ import 'package:buddy_system/features/notifications/screens/notifications_screen
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:buddy_system/features/tasks/screens/task_reports_screen.dart';
 
 import 'config/app_config.dart';
 
@@ -36,6 +37,7 @@ class BuddySystemApp extends StatelessWidget {
           ? const HomeScreen()
           : const LoginScreen(),
       routes: {
+        AppRoutes.tasksReports: (_) => const TasksAndReportsScreen(),
         AppRoutes.login: (_) => const LoginScreen(),
         AppRoutes.signup: (_) => const SignUpScreen(),
         AppRoutes.home: (_) => const HomeScreen(),
