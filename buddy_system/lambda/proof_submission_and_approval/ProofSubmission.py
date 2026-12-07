@@ -87,8 +87,7 @@ def lambda_handler(event, context):
             Key={"uuid": user_id, "taskid": task_id},
             UpdateExpression="SET proofImageKey = :k, approvalStatus = :pending",
             ConditionExpression=(
-                "attribute_exists(taskid) AND expiresat > :now AND "
-                "(attribute_not_exists(approvalStatus) OR approvalStatus <> :approved)"
+                "attribute_exists(taskid) AND expiresat > :now"
             ),
             ExpressionAttributeValues={
                 ":k": key,

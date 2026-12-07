@@ -82,7 +82,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         userUuid: uuid,
         buddyUuid: widget.chatRoom.buddyUuid,
       );
-      var fetchedStreak = await streakProofService.fetchStreak(uuid);
+      var fetchedStreak = await streakProofService.fetchStreak(
+        uuid,
+        buddyUuid: widget.chatRoom.buddyUuid,
+      );
 
       if (mounted == false) return;
 
@@ -116,7 +119,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     });
 
     try {
-      var fetchedStreak = await streakProofService.fetchStreak(uuid);
+      var fetchedStreak = await streakProofService.fetchStreak(
+        uuid,
+        buddyUuid: widget.chatRoom.buddyUuid,
+      );
       var fetchedMessages = await streakProofService.fetchStreakMessages(
         userUuid: uuid,
         buddyUuid: widget.chatRoom.buddyUuid,
@@ -334,12 +340,34 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     );
   }
 
-  //pag approve cinlick, update status then /proof_approval then increment sa /streak_counter
+  //pag approve/reject cinlick, update status then save sa aws para di mag-reset pag nag-auto refresh
   void handleApproval(ChatMessage msg, bool isApproved) async {
+    bool isDummyMessage = false;
+    if (msg.senderId.startsWith('user_buddy_')){
+      isDummyMessage = true;
+    }
+    if (msg.taskId != null && msg.taskId!.startsWith('t_buddy_')) {
+      isDummyMessage = true;
+    }
+
     if (isApproved == false) {
       setState(() {
         msg.proofStatus = ProofStatus.rejected;
       });
+      if (isDummyMessage == false) {
+        try {
+          await streakProofService.sendStreakMessage(
+            senderUuid: currentUserUuid,
+            buddyUuid: widget.chatRoom.buddyUuid,
+            messageText: 'Rejected ${widget.chatRoom.buddyName}\'s proof. Please send a clearer one!',
+            messageType: 'proof_rejected',
+            streakSnapshot: widget.chatRoom.currentStreak,
+            taskId: msg.taskId,
+          );
+        } catch (e) {
+          debugPrint('Failed to save rejection message: $e');
+        }
+      }
       return;
     }
 
@@ -349,15 +377,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     });
 
     try {
-      //check kung dummy chat lang para di tumawag sa actual aws endpoints
-      bool isDummyMessage = false;
-      if (msg.senderId.startsWith('user_buddy_')){
-        isDummyMessage = true;
-      }
-      if (msg.taskId != null && msg.taskId!.startsWith('t_buddy_')) {
-        isDummyMessage = true;
-      }
-
       if (isDummyMessage == false && msg.taskId != null && msg.taskId!.isNotEmpty) {
         await streakProofService.approveProof(
           taskOwnerUuid: msg.senderId,
@@ -370,6 +389,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       if (currentUserUuid != DummyChatData.currentUserId) {
         var updatedStreak = await streakProofService.recordCompletion(
           uuid: currentUserUuid,
+          buddyUuid: widget.chatRoom.buddyUuid,
         );
         latestStreak = updatedStreak.currentStreak;
 
@@ -388,6 +408,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           messageText: 'Approved ${widget.chatRoom.buddyName}\'s proof!',
           messageType: 'proof_approved',
           streakSnapshot: latestStreak,
+          taskId: msg.taskId,
         );
       }
 
@@ -423,7 +444,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       _isStreakActionLoading = true;
     });
     try {
-      var result = await streakProofService.applyFreeze(currentUserUuid);
+      var result = await streakProofService.applyFreeze(
+        currentUserUuid,
+        buddyUuid: widget.chatRoom.buddyUuid,
+      );
       if (mounted == false) return;
       setState(() {
         streakData = result.streak;
@@ -452,7 +476,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       _isStreakActionLoading = true;
     });
     try {
-      var result = await streakProofService.applyRestore(currentUserUuid);
+      var result = await streakProofService.applyRestore(
+        currentUserUuid,
+        buddyUuid: widget.chatRoom.buddyUuid,
+      );
       if (mounted == false) return;
       setState(() {
         streakData = result.streak;

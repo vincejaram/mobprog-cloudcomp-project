@@ -127,6 +127,7 @@ class StreakProofService {
     );
 
     var res = await http.get(uri, headers: getHeaders(userUuid: userUuid));
+    debugPrint('FETCH CHAT -> chatId: $chatId | user: $userUuid | buddy: $buddyUuid | status: ${res.statusCode} | body: ${res.body}');
     var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['messages'] is List) {
@@ -136,6 +137,23 @@ class StreakProofService {
       for (var raw in rawList) {
         var item = Map<String, dynamic>.from(raw as Map);
         var msgType = item['messageType']?.toString() ?? 'text';
+        var itemTaskId = item['taskId']?.toString();
+
+        //pag may follow-up approval or rejection message sa chat, i-update din yung latest pending bubble ng task na yun
+        if (msgType == 'proof_approved' || msgType == 'proof_rejected') {
+          ProofStatus newStatus = ProofStatus.approved;
+          if (msgType == 'proof_rejected'){
+            newStatus = ProofStatus.rejected;
+          }
+          for (int i = parsedMessages.length - 1; i >= 0; i--) {
+            if (parsedMessages[i].proofStatus == ProofStatus.pending) {
+              if (itemTaskId == null || itemTaskId.isEmpty || parsedMessages[i].taskId == itemTaskId) {
+                parsedMessages[i].proofStatus = newStatus;
+                break;
+              }
+            }
+          }
+        }
 
         //mapping yung messageType string sa ProofStatus
         ProofStatus status = ProofStatus.none;
@@ -158,7 +176,7 @@ class StreakProofService {
           text: item['messageText']?.toString() ?? '',
           timestamp: parsedTime,
           proofImageKey: item['proofImageKey']?.toString(),
-          taskId: item['taskId']?.toString(),
+          taskId: itemTaskId,
           taskCategory: item['taskCategory']?.toString(),
           taskTitle: item['taskTitle']?.toString(),
           proofStatus: status,
@@ -216,6 +234,7 @@ class StreakProofService {
       headers: getHeaders(userUuid: senderUuid),
       body: jsonEncode(bodyMap),
     );
+    debugPrint('SEND CHAT -> chatId: $chatId | sender: $senderUuid | buddy: $buddyUuid | status: ${res.statusCode} | body: ${res.body}');
     var data = decodeBody(res.body);
 
     if (res.statusCode == 200) {
@@ -246,10 +265,14 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to send message.');
   }
 
-  //getting current streak info ng user
-  Future<StreakData> fetchStreak(String uuid) async {
+  //getting current streak info ng user per buddy pair
+  Future<StreakData> fetchStreak(String uuid, {String? buddyUuid}) async {
+    Map<String, String> query = {'uuid': uuid};
+    if (buddyUuid != null && buddyUuid.isNotEmpty) {
+      query['buddyUuid'] = buddyUuid;
+    }
     var uri = Uri.parse('${AppConfig.baseUrl}$streakCounterPath')
-        .replace(queryParameters: {'uuid': uuid});
+        .replace(queryParameters: query);
     var res = await http.get(uri, headers: getHeaders(userUuid: uuid));
     var data = decodeBody(res.body);
 
@@ -262,10 +285,14 @@ class StreakProofService {
   //increment streak count pag approved na task
   Future<StreakData> recordCompletion({
     required String uuid,
+    String? buddyUuid,
     String? completedDate,
   }) async {
     var uri = Uri.parse('${AppConfig.baseUrl}$streakCounterPath');
     Map<String, dynamic> payload = {'uuid': uuid};
+    if (buddyUuid != null && buddyUuid.isNotEmpty) {
+      payload['buddyUuid'] = buddyUuid;
+    }
     if (completedDate != null) {
       payload['completedDate'] = completedDate;
     }
@@ -284,12 +311,16 @@ class StreakProofService {
   }
 
   //calling /streak_freeze endpoint
-  Future<({String message, StreakData streak})> applyFreeze(String uuid) async {
+  Future<({String message, StreakData streak})> applyFreeze(String uuid, {String? buddyUuid}) async {
     var uri = Uri.parse('${AppConfig.baseUrl}$streakFreezePath');
+    Map<String, dynamic> payload = {'uuid': uuid};
+    if (buddyUuid != null && buddyUuid.isNotEmpty) {
+      payload['buddyUuid'] = buddyUuid;
+    }
     var res = await http.post(
       uri,
       headers: getHeaders(userUuid: uuid),
-      body: jsonEncode({'uuid': uuid}),
+      body: jsonEncode(payload),
     );
     var data = decodeBody(res.body);
 
@@ -303,12 +334,16 @@ class StreakProofService {
   }
 
   //calling /streak_restore endpoint
-  Future<({String message, StreakData streak})> applyRestore(String uuid) async {
+  Future<({String message, StreakData streak})> applyRestore(String uuid, {String? buddyUuid}) async {
     var uri = Uri.parse('${AppConfig.baseUrl}$streakRestorePath');
+    Map<String, dynamic> payload = {'uuid': uuid};
+    if (buddyUuid != null && buddyUuid.isNotEmpty) {
+      payload['buddyUuid'] = buddyUuid;
+    }
     var res = await http.post(
       uri,
       headers: getHeaders(userUuid: uuid),
-      body: jsonEncode({'uuid': uuid}),
+      body: jsonEncode(payload),
     );
     var data = decodeBody(res.body);
 
