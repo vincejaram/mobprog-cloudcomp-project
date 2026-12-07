@@ -13,6 +13,7 @@ class AppConfig {
 class AppRoutes {
   AppRoutes._();
 
+  static const String tasksReports = '/tasks-reports';
   static const String login = '/login';
   static const String signup = '/signup';
   static const String home = '/home';
@@ -21,6 +22,7 @@ class AppRoutes {
   static const String themeSettings = '/theme-settings';
   static const String streakChats = '/streak-chats';
   static const String issueReport = '/issue-report';
+  static const String notifications = '/notifications';
 }
 
 class AppColors {

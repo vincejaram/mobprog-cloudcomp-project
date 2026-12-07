@@ -61,8 +61,20 @@ def get_streak(uuid):
     item = result.get("Item")
 
     if not item:
-        return default_streak(uuid)
+        return {
+            "uuid": uuid,
+            "currentStreak": 0,
+            "longestStreak": 0,
+            "lastCompletedDate": None,
+            "freezeBalance": 1,
+            "restoreBalance": 1,
+            "streakStatus": "inactive",
+            "completionHistory": []
+        }
 
+    # Supply the approved starting balances for older records
+    item.setdefault("freezeBalance", 1)
+    item.setdefault("restoreBalance", 1)
     item.setdefault("currentStreak", 0)
     item.setdefault("longestStreak", 0)
     item.setdefault("freezeBalance", 0)
@@ -78,6 +90,7 @@ def get_streak(uuid):
         item["streakStatus"] = "active"
     else:
         item.setdefault("streakStatus", "inactive")
+    item.setdefault("completionHistory", [])
 
     return item
 
@@ -165,6 +178,82 @@ def get_streak_status(uuid):
     }
 
 
+def get_history(uuid):
+    result = table.get_item(Key={"uuid": uuid})
+    item = result.get("Item")
+
+    if not item:
+        return {
+            "uuid": uuid,
+            "completionHistory": [],
+            "freezeHistory": [],
+            "restoreHistory": []
+        }
+
+    return {
+        "uuid": uuid,
+        "completionHistory": item.get("completionHistory", []),
+        "freezeHistory": item.get("freezeHistory", []),
+        "restoreHistory": item.get("restoreHistory", [])
+    }
+
+
+def get_streak_status(uuid):
+    item = get_streak(uuid)
+
+    return {
+        "uuid": uuid,
+        "currentStreak": int(item.get("currentStreak", 0)),
+        "longestStreak": int(item.get("longestStreak", 0)),
+        "lastCompletedDate": item.get("lastCompletedDate"),
+        "freezeBalance": int(item.get("freezeBalance", 1)),
+        "restoreBalance": int(item.get("restoreBalance", 1)),
+        "streakStatus": item.get("streakStatus", "inactive"),
+        "brokenStreak": int(item.get("brokenStreak", 0)),
+        "brokenLastCompletedDate": item.get("brokenLastCompletedDate"),
+        "brokenDate": item.get("brokenDate"),
+        "updatedAt": item.get("updatedAt")
+    }
+
+
+def get_history(uuid):
+    result = table.get_item(Key={"uuid": uuid})
+    item = result.get("Item")
+
+    if not item:
+        return {
+            "uuid": uuid,
+            "completionHistory": [],
+            "freezeHistory": [],
+            "restoreHistory": []
+        }
+
+    return {
+        "uuid": uuid,
+        "completionHistory": item.get("completionHistory", []),
+        "freezeHistory": item.get("freezeHistory", []),
+        "restoreHistory": item.get("restoreHistory", [])
+    }
+
+
+def get_streak_status(uuid):
+    item = get_streak(uuid)
+
+    return {
+        "uuid": uuid,
+        "currentStreak": int(item.get("currentStreak", 0)),
+        "longestStreak": int(item.get("longestStreak", 0)),
+        "lastCompletedDate": item.get("lastCompletedDate"),
+        "freezeBalance": int(item.get("freezeBalance", 1)),
+        "restoreBalance": int(item.get("restoreBalance", 1)),
+        "streakStatus": item.get("streakStatus", "inactive"),
+        "brokenStreak": int(item.get("brokenStreak", 0)),
+        "brokenLastCompletedDate": item.get("brokenLastCompletedDate"),
+        "brokenDate": item.get("brokenDate"),
+        "updatedAt": item.get("updatedAt")
+    }
+
+
 def record_completion(uuid, completed_date):
     result = table.get_item(Key={"uuid": uuid})
     item = result.get("Item") or default_streak(uuid)
@@ -179,6 +268,7 @@ def record_completion(uuid, completed_date):
     item.setdefault("freezeHistory", [])
     item.setdefault("restoreHistory", [])
     item.setdefault("rewardMilestones", [])
+    item.setdefault("completionHistory", [])
 
     last_completed = item.get("lastCompletedDate")
     today = date.fromisoformat(completed_date)
@@ -264,9 +354,17 @@ def record_completion(uuid, completed_date):
 
     else:
         # First qualifying completion.
-        item["currentStreak"] = 0
-        item["qualificationStreak"] = 1
-        item["streakStatus"] = "inactive"
+        # Add the completion date to the history
+        completion_history = list(item.get("completionHistory", []))
+
+    if completed_date not in completion_history:
+        completion_history.append(completed_date)
+
+    item["completionHistory"] = completion_history
+
+    item["currentStreak"] = 0
+    item["qualificationStreak"] = 1
+    item["streakStatus"] = "inactive"
 
     completion_history = list(item.get("completionHistory", []))
 
@@ -293,6 +391,7 @@ def record_completion(uuid, completed_date):
             latest = table.get_item(
                 Key={"uuid": uuid}
             ).get("Item", {})
+
 
             if latest.get("lastCompletedDate") == completed_date:
                 return {

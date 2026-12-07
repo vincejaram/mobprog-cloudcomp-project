@@ -431,7 +431,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   //send reminder message to buddy
   void handleNudge() async {
-    await sendText('👋 Hey ${widget.chatRoom.buddyName}, don\'t forget to submit today\'s proof!');
+    await sendText(
+      '👋 Hey ${widget.chatRoom.buddyName}, don\'t forget to submit today\'s proof!',
+    );
     if (mounted == false) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Nudged ${widget.chatRoom.buddyName}!')),

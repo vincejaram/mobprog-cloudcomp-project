@@ -43,8 +43,8 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
 
     //setting status text at kulay sa ilalim ng pangalan ng buddy
     Color streakColor = Colors.grey;
-    var statusText = 'Day $effectiveStreak/3 to start streak';
-    if (effectiveStreak == 0) {
+    var statusText = 'Day $qualStreak/3 to start streak';
+    if (qualStreak == 0) {
       statusText = '3 days to start streak';
     }
 
@@ -56,6 +56,45 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         streakColor = Colors.amber.shade700;
         statusText = 'Waiting for daily proofs';
       }
+    } else if ((streakData?.brokenStreak ?? 0) > 0) {
+      streakColor = Colors.teal;
+      statusText =
+          'Streak broken (${streakData!.brokenStreak}d) — Restore available';
+    }
+
+    var streakCounterLabel = '$effectiveStreak/3';
+    if (isUnlocked == true){
+      streakCounterLabel = '$effectiveStreak';
+    }
+
+    //icon gamit instead of 🔥 emoji para mag-change color (grey pag inactive, amber/orange pag active)
+    Color fireIconColor = Colors.grey;
+    if (isUnlocked == true) {
+      fireIconColor = streakColor;
+    }
+
+    //disabled yung restore pag active pa or wala pang 3 days, ma-unlock lang pag nag-end na
+    bool canRestore = false;
+    if (streakData != null && streakData!.canUseRestore == true) {
+      canRestore = true;
+    }
+
+    var restoreTooltip = 'Streak Restore (only available when a streak ends)';
+    Color restoreIconColor = Colors.grey;
+    if (canRestore == true){
+      restoreTooltip = 'Restore ended streak ($restoreBalance left)';
+      restoreIconColor = Colors.teal;
+    }
+
+    //disable muna freeze/restore buttons habang nag-loload pa api call
+    VoidCallback? activeFreezeCallback;
+    if (isStreakActionLoading == false) {
+      activeFreezeCallback = onFreezePressed;
+    }
+
+    VoidCallback? activeRestoreCallback;
+    if (isStreakActionLoading == false && canRestore == true) {
+      activeRestoreCallback = onRestorePressed;
     }
 
     var streakCounterLabel = '$effectiveStreak/3';

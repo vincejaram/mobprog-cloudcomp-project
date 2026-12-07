@@ -2,18 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/app_config.dart';
+import '../../../core/widgets/app_branding.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../camera_proof/widgets/quick_proof_helper.dart';
 
-enum _AccountMenuAction {
-  streakChats,
-  profile,
-  friends,
-  theme,
-  issueReport,
-  logout,
-}
+enum _AccountMenuAction { profile, friends, theme, logout }
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -136,10 +130,17 @@ class HomeScreen extends StatelessWidget {
         title: const Text('BuddySystem'),
         actions: [
           IconButton(
+            tooltip: 'Streaks',
             icon: const Icon(Icons.local_fire_department_outlined),
-            tooltip: 'Streak Chats',
             onPressed: () {
-              Navigator.of(context).pushNamed(AppRoutes.streakChats);
+              // Navigate to Streak Chats once Vince's route is added
+            },
+          ),
+          IconButton(
+            tooltip: 'Notifications',
+            icon: const Icon(Icons.notifications_none_rounded),
+            onPressed: () {
+              AppSnackBar.showSuccess(context, 'No new notifications.');
             },
           ),
           PopupMenuButton<_AccountMenuAction>(
@@ -147,9 +148,6 @@ class HomeScreen extends StatelessWidget {
             tooltip: 'Account menu',
             onSelected: (action) {
               switch (action) {
-                case _AccountMenuAction.streakChats:
-                  Navigator.of(context).pushNamed(AppRoutes.streakChats);
-                  break;
                 case _AccountMenuAction.profile:
                   Navigator.of(context).pushNamed(AppRoutes.profile);
                   break;
@@ -159,23 +157,12 @@ class HomeScreen extends StatelessWidget {
                 case _AccountMenuAction.theme:
                   Navigator.of(context).pushNamed(AppRoutes.themeSettings);
                   break;
-                case _AccountMenuAction.issueReport:
-                  Navigator.of(context).pushNamed(AppRoutes.issueReport);
-                  break;
                 case _AccountMenuAction.logout:
                   _handleLogout(context);
                   break;
               }
             },
             itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: _AccountMenuAction.streakChats,
-                child: ListTile(
-                  leading: Icon(Icons.local_fire_department_outlined),
-                  title: Text('Streak Chats'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
               PopupMenuItem(
                 value: _AccountMenuAction.profile,
                 child: ListTile(
@@ -197,14 +184,6 @@ class HomeScreen extends StatelessWidget {
                 child: ListTile(
                   leading: Icon(Icons.brightness_6_outlined),
                   title: Text('Theme Settings'),
-                  contentPadding: EdgeInsets.zero,
-                ),
-              ),
-              PopupMenuItem(
-                value: _AccountMenuAction.issueReport,
-                child: ListTile(
-                  leading: Icon(Icons.bug_report_outlined),
-                  title: Text('Report an Issue'),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),
