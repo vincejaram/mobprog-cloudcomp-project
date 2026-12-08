@@ -183,7 +183,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
       );
     }
 
-    //NEW COMMENT multi-buddy selector chips pag may ibang friends sa list
+    //multi-buddy selector pag may ibang friends sa list
     Widget buddySelectorWidget = SizedBox.shrink();
     if (widget.buddyOptions.isNotEmpty) {
       buddySelectorWidget = Padding(
@@ -213,7 +213,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
                   chipLabel = '${buddy.buddyName} (Approved)';
                 }
 
-                //NEW COMMENT disable chip pag current chat o pag approved na today yung task sa buddy na yun
+                //disable chip pag current chat o pag approved na today yung task sa buddy
                 bool canToggle = true;
                 if (isCurrentChat || buddy.alreadyApprovedToday) {
                   canToggle = false;

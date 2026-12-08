@@ -171,7 +171,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       return;
     }
 
-    // NEW COMMENT markahan na na-trigger na ang load para sa uuid na ito
     _loadedTasksForUserUuid = uuid;
 
     setState(() {
