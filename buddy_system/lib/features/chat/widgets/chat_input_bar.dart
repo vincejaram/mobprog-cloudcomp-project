@@ -3,6 +3,7 @@ import '../../../models/chat.dart';
 
 class ChatInputBar extends StatefulWidget {
   final List<UserTask> userTasks;
+  final Set<String> approvedTaskIdsForBuddy;
   final Function(String text) onSendText;
   final Function(UserTask selectedTask) onCameraProofTap;
   final Function(UserTask selectedTask)? onGalleryProofTap;
@@ -12,6 +13,7 @@ class ChatInputBar extends StatefulWidget {
   const ChatInputBar({
     super.key,
     required this.userTasks,
+    this.approvedTaskIdsForBuddy = const {},
     required this.onSendText,
     required this.onCameraProofTap,
     this.onGalleryProofTap,
@@ -40,7 +42,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
     }
   }
 
-  //popup para pumili ng proof method (camera, gallery, step counter, or locked timer) after pumili ng task
+  //popup para pumili ng proof method (tinanggal ang Step Counter dahil para lang sa step task)
   void openProofMethodDialog(UserTask selectedTask) {
     showDialog(
       context: context,
@@ -72,19 +74,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   }
                 },
               ),
-              //option 3: step counter proof (ginagawa pa rn)
-              ListTile(
-                leading: Icon(Icons.directions_walk, color: Colors.blue),
-                title: Text('Step Counter'),
-                subtitle: Text('Verify steps for physical activity'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  if (widget.onStepCounterProofTap != null){
-                    widget.onStepCounterProofTap!(selectedTask);
-                  }
-                },
-              ),
-              //option 4: locked in-app timer (bawal i-close hanggang matapos)
+              //option 3: locked in-app timer (bawal i-close hanggang matapos)
               ListTile(
                 leading: Icon(Icons.timer, color: Colors.green),
                 title: Text('In-App Focus Timer'),
@@ -126,18 +116,26 @@ class _ChatInputBarState extends State<ChatInputBar> {
             itemCount: widget.userTasks.length,
             itemBuilder: (context, index) {
               var task = widget.userTasks[index];
+              //check icon and disabled tap lang kung approved na ng streakmate today
+              final isApproved =
+                  widget.approvedTaskIdsForBuddy.contains(task.taskId);
 
               return ListTile(
+                enabled: !isApproved,
                 leading: Icon(
-                  Icons.check_circle_outline,
-                  color: Colors.deepOrange,
+                  isApproved ? Icons.check_circle : Icons.radio_button_unchecked,
+                  color: isApproved ? Colors.green : Colors.deepOrange,
                 ),
                 title: Text(task.title),
-                subtitle: Text(task.category),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  openProofMethodDialog(task);
-                },
+                subtitle: Text(
+                  isApproved ? '${task.category} • Approved' : task.category,
+                ),
+                onTap: isApproved
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        openProofMethodDialog(task);
+                      },
               );
             },
           );
@@ -169,7 +167,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       color: Colors.white,
       child: Row(
         children: [
-          //proof button para pumili ng task + proof type (camera / gallery / steps / timer)
+          //proof button para pumili ng task + proof type (camera / gallery / timer)
           IconButton(
             icon: Icon(Icons.add_task, color: Colors.deepOrange),
             onPressed: () {

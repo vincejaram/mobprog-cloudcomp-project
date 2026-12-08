@@ -1,3 +1,5 @@
+import '../core/services/world_time_service.dart';
+
 enum TaskStatusTag { incomplete, complete, pastDue }
 
 class TaskModel {
@@ -9,6 +11,7 @@ class TaskModel {
   final DateTime dueDate;
   final bool isCompleted;
   final String createdAt;
+  final int? stepGoal;
 
   const TaskModel({
     required this.taskId,
@@ -19,13 +22,23 @@ class TaskModel {
     required this.dueDate,
     this.isCompleted = false,
     required this.createdAt,
+    this.stepGoal,
   });
+
+  bool get isStepTask => stepGoal != null && stepGoal! > 0;
+
+  // clean description without the internal [steps:XXXX] marker
+  String get cleanDescription {
+    return description
+        .replaceAll(RegExp(r'\[steps:\d+\]'), '')
+        .trim();
+  }
 
   TaskStatusTag get statusTag {
     if (isCompleted) {
       return TaskStatusTag.complete;
     }
-    if (dueDate.isBefore(DateTime.now())) {
+    if (dueDate.isBefore(WorldTimeService.currentManilaTime)) {
       return TaskStatusTag.pastDue;
     }
     return TaskStatusTag.incomplete;
@@ -42,6 +55,19 @@ class TaskModel {
     }
   }
 
+  static int? extractStepGoal(Map<String, dynamic> json) {
+    if (json['stepGoal'] != null) {
+      final parsed = int.tryParse(json['stepGoal'].toString());
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    final desc = json['description']?.toString() ?? '';
+    final match = RegExp(r'\[steps:(\d+)\]').firstMatch(desc);
+    if (match != null) {
+      return int.tryParse(match.group(1)!);
+    }
+    return null;
+  }
+
   factory TaskModel.fromJson(Map<String, dynamic> json) {
     final rawCompleted = json['isCompleted'];
     bool parsedCompleted = false;
@@ -53,7 +79,7 @@ class TaskModel {
 
     final parsedDue =
         DateTime.tryParse(json['dueDate']?.toString() ?? '') ??
-        DateTime.now().add(const Duration(hours: 6));
+        WorldTimeService.currentManilaTime.add(const Duration(hours: 6));
 
     return TaskModel(
       taskId: json['taskId']?.toString() ?? '',
@@ -64,6 +90,7 @@ class TaskModel {
       dueDate: parsedDue,
       isCompleted: parsedCompleted,
       createdAt: json['createdAt']?.toString() ?? '',
+      stepGoal: extractStepGoal(json),
     );
   }
 
@@ -78,6 +105,7 @@ class TaskModel {
       'isCompleted': isCompleted,
       'status': statusLabel,
       'createdAt': createdAt,
+      if (stepGoal != null) 'stepGoal': stepGoal,
     };
   }
 
@@ -90,6 +118,7 @@ class TaskModel {
     DateTime? dueDate,
     bool? isCompleted,
     String? createdAt,
+    int? stepGoal,
   }) {
     return TaskModel(
       taskId: taskId ?? this.taskId,
@@ -100,6 +129,7 @@ class TaskModel {
       dueDate: dueDate ?? this.dueDate,
       isCompleted: isCompleted ?? this.isCompleted,
       createdAt: createdAt ?? this.createdAt,
+      stepGoal: stepGoal ?? this.stepGoal,
     );
   }
 }

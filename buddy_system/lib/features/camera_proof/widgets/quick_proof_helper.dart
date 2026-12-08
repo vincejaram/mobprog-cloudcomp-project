@@ -2,14 +2,68 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import '../../../core/services/world_time_service.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../friends/providers/friends_provider.dart';
 import '../../chat/services/streak_proof_service.dart';
+import '../../tasks/services/tasks_service.dart';
 import '../screens/confirm_proof_screen.dart';
 import '../screens/take_picture_screen.dart';
 
 class QuickProofHelper {
+  //seeing kung approved na ng lahat ng accepted streakmates yung task for the day
+  static Future<Set<String>> _getTasksApprovedByAllStreakmates(
+    String userUuid,
+    List<String> buddyUuids,
+    List<UserTask> tasks,
+  ) async {
+    final approvedByAll = <String>{};
+    if (buddyUuids.isEmpty || tasks.isEmpty) return approvedByAll;
+
+    final service = StreakProofService();
+    final now = WorldTimeService.currentManilaTime;
+    final messagesByBuddy = <String, List<ChatMessage>>{};
+
+    for (final buddyUuid in buddyUuids) {
+      try {
+        messagesByBuddy[buddyUuid] = await service.fetchStreakMessages(
+          userUuid: userUuid,
+          buddyUuid: buddyUuid,
+        );
+      } catch (_) {
+        messagesByBuddy[buddyUuid] = [];
+      }
+    }
+
+    for (final task in tasks) {
+      var everyBuddyApproved = true;
+      for (final buddyUuid in buddyUuids) {
+        final msgs = messagesByBuddy[buddyUuid] ?? [];
+        final approvedForBuddy = msgs.any((m) {
+          final isMine = m.senderId == userUuid ||
+              m.senderId == DummyChatData.currentUserId;
+          final isToday = m.timestamp.year == now.year &&
+              m.timestamp.month == now.month &&
+              m.timestamp.day == now.day;
+          return isMine &&
+              isToday &&
+              m.taskId == task.taskId &&
+              m.proofStatus == ProofStatus.approved;
+        });
+        if (!approvedForBuddy) {
+          everyBuddyApproved = false;
+          break;
+        }
+      }
+      if (everyBuddyApproved) {
+        approvedByAll.add(task.taskId);
+      }
+    }
+
+    return approvedByAll;
+  }
+
   //entry point para sa quick proof button sa home screen (or kahit saan)
   static void startQuickProofFlow(BuildContext context) async {
     var userUuid = DummyChatData.currentUserId;
@@ -25,17 +79,51 @@ class QuickProofHelper {
 
     if (context.mounted == false) return;
 
-    //TODO: palitan ng real user tasks galing kay ian/karl pag connected na
-    var tasks = DummyChatData.getDummyUserTasks();
-    openTaskPicker(context, userUuid, tasks);
+    //load real tasks ng user from TasksService para hindi dummy tasks yung nasa Send to All
+    List<UserTask> tasks = [];
+    try {
+      var apiTasks = await TasksService().getTasks(userUuid: userUuid);
+      for (var t in apiTasks) {
+        tasks.add(
+          UserTask(
+            taskId: t.taskId,
+            title: t.title,
+            category: t.category,
+            isCompletedToday: t.isCompleted,
+          ),
+        );
+      }
+    } catch (_) {
+      tasks = DummyChatData.getDummyUserTasks();
+    }
+
+    //para malaman kung aling tasks yung approved na ng lahat ng streakmates
+    final buddyUuids = friendsProvider.acceptedFriends
+        .map((f) => f.friendUuid)
+        .where((id) => id.isNotEmpty && id != userUuid)
+        .toList();
+    final approvedByAllTaskIds = await _getTasksApprovedByAllStreakmates(
+      userUuid,
+      buddyUuids,
+      tasks,
+    );
+
+    if (context.mounted == false) return;
+    openTaskPicker(
+      context,
+      userUuid,
+      tasks,
+      approvedByAllTaskIds: approvedByAllTaskIds,
+    );
   }
 
   //step 1: pili muna ng daily task
   static void openTaskPicker(
     BuildContext context,
     String userUuid,
-    List<UserTask> tasks,
-  ) {
+    List<UserTask> tasks, {
+    Set<String> approvedByAllTaskIds = const {},
+  }) {
     showDialog(
       context: context,
       builder: (ctx) {
@@ -46,14 +134,29 @@ class QuickProofHelper {
             itemCount: tasks.length,
             itemBuilder: (context, index) {
               var task = tasks[index];
+              //check icon, disabled tap lang kung approved na ng lahat ng streakmates
+              final isApprovedByAll = approvedByAllTaskIds.contains(task.taskId);
+
               return ListTile(
-                leading: Icon(Icons.check_circle_outline, color: Colors.deepOrange),
+                enabled: !isApprovedByAll,
+                leading: Icon(
+                  isApprovedByAll
+                      ? Icons.check_circle
+                      : Icons.radio_button_unchecked,
+                  color: isApprovedByAll ? Colors.green : Colors.deepOrange,
+                ),
                 title: Text(task.title),
-                subtitle: Text(task.category),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  openProofTypeDialog(context, userUuid, task);
-                },
+                subtitle: Text(
+                  isApprovedByAll
+                      ? '${task.category} • Approved by all streakmates'
+                      : task.category,
+                ),
+                onTap: isApprovedByAll
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        openProofTypeDialog(context, userUuid, task);
+                      },
               );
             },
           );
@@ -78,7 +181,7 @@ class QuickProofHelper {
     );
   }
 
-  //step 2: pili ng proof option (camera, gallery, step counter, or locked timer)
+  //step 2: pili ng proof option (tinanggal ang Step Counter dahil para lang sa step task)
   static void openProofTypeDialog(
     BuildContext context,
     String userUuid,
@@ -108,19 +211,6 @@ class QuickProofHelper {
                 onTap: () {
                   Navigator.pop(ctx);
                   pickFromGallery(context, userUuid, selectedTask);
-                },
-              ),
-              ListTile(
-                leading: Icon(Icons.directions_walk, color: Colors.blue),
-                title: Text('Step Counter'),
-                subtitle: Text('Verify steps for physical activity'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('Step Counter proof for "${selectedTask.title}" - coming soon from teammates!'),
-                    ),
-                  );
                 },
               ),
               ListTile(
@@ -199,6 +289,7 @@ class QuickProofHelper {
           userUuid: userUuid,
           selectedTask: selectedTask,
           imagePath: resultPath,
+          customProofText: 'Here is my proof for ${selectedTask.title}',
         );
       }
     } catch (e) {
@@ -210,7 +301,7 @@ class QuickProofHelper {
     }
   }
 
-  //pili ng image sa gallery then pasa sa ConfirmProofScreen para ma-compress din under 4.5mb
+  //pili ng image sa gallery then pasa sa ConfirmProofScreen para ma-compress at ma-edit yung proof text
   static void pickFromGallery(
     BuildContext context,
     String userUuid,
@@ -221,19 +312,50 @@ class QuickProofHelper {
       var picked = await picker.pickImage(source: ImageSource.gallery);
       if (picked == null || context.mounted == false) return;
 
-      var confirmedPath = await Navigator.of(context).push<String>(
+      // diretso sa confirmproofscreen na may editable caption bago i-send
+      final defaultCaption = 'Here is my proof for ${selectedTask.title}';
+      final buddyOptions = context
+          .read<FriendsProvider>()
+          .acceptedFriends
+          .map(
+            (f) => ProofBuddyOption(
+              buddyUuid: f.friendUuid,
+              buddyName: f.friendUsername,
+            ),
+          )
+          .toList();
+
+      var confirmed = await Navigator.of(context).push<dynamic>(
         MaterialPageRoute(
-          builder: (context) => ConfirmProofScreen(imagePath: picked.path),
+          builder: (context) => ConfirmProofScreen(
+            imagePath: picked.path,
+            buddyOptions: buddyOptions,
+            initialCaption: defaultCaption,
+          ),
         ),
       );
 
-      if (confirmedPath != null && context.mounted){
-        openMultiBuddyDialog(
-          context: context,
-          userUuid: userUuid,
-          selectedTask: selectedTask,
-          imagePath: confirmedPath,
-        );
+      if (confirmed != null && context.mounted) {
+        if (confirmed is ConfirmProofResult) {
+          openMultiBuddyDialog(
+            context: context,
+            userUuid: userUuid,
+            selectedTask: selectedTask,
+            imagePath: confirmed.imagePath,
+            preselectedBuddyUuids: confirmed.selectedBuddyUuids,
+            customProofText: confirmed.caption.isNotEmpty
+                ? confirmed.caption
+                : defaultCaption,
+          );
+        } else if (confirmed is String) {
+          openMultiBuddyDialog(
+            context: context,
+            userUuid: userUuid,
+            selectedTask: selectedTask,
+            imagePath: confirmed,
+            customProofText: defaultCaption,
+          );
+        }
       }
     } catch (e) {
       if (context.mounted) {
@@ -251,11 +373,15 @@ class QuickProofHelper {
     required UserTask selectedTask,
     required String imagePath,
     String? preselectedBuddyUuid,
+    List<String>? preselectedBuddyUuids,
+    String? customProofText,
   }) {
     var friends = context.read<FriendsProvider>().acceptedFriends;
     //list ng selected buddy uuids
     List<String> selectedUuids = [];
-    if (preselectedBuddyUuid != null && preselectedBuddyUuid.isNotEmpty) {
+    if (preselectedBuddyUuids != null && preselectedBuddyUuids.isNotEmpty) {
+      selectedUuids.addAll(preselectedBuddyUuids);
+    } else if (preselectedBuddyUuid != null && preselectedBuddyUuid.isNotEmpty) {
       selectedUuids.add(preselectedBuddyUuid);
     } else {
       for (var f in friends) {
@@ -395,7 +521,11 @@ class QuickProofHelper {
                               imagePath: imagePath,
                             );
 
-                            var proofText = 'Here is my proof for ${selectedTask.title}';
+                            //using yung na-edit na proof text kung meron
+                            var proofText = (customProofText != null &&
+                                    customProofText.trim().isNotEmpty)
+                                ? customProofText.trim()
+                                : 'Here is my proof for ${selectedTask.title}';
                             //loop sa lahat ng napiling buddies para separate approval per chat
                             for (var buddyId in selectedUuids) {
                               await service.sendStreakMessage(

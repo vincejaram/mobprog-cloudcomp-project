@@ -9,6 +9,7 @@ import '../../../core/utils/validators.dart';
 import '../../../core/widgets/app_branding.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/app_inputs.dart';
+import '../../../core/widgets/user_avatar.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../../models/user_model.dart';
 import '../providers/profile_provider.dart';
@@ -178,37 +179,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildAvatarPreview(UserModel user) {
     final theme = Theme.of(context);
 
-    final hasNetworkImage =
-        !_removeAvatar &&
-        _selectedImage == null &&
-        user.profilePicUrl.trim().isNotEmpty;
-
-    ImageProvider? imageProvider;
-
-    if (!_removeAvatar) {
-      if (_selectedImage != null) {
-        imageProvider = MemoryImage(_selectedImage!);
-      } else if (user.profilePicUrl.trim().isNotEmpty) {
-        imageProvider = NetworkImage(user.profilePicUrl.trim());
-      }
-    }
-
     return Stack(
       alignment: Alignment.bottomRight,
       children: [
-        CircleAvatar(
-          radius: 48,
-          backgroundColor: Theme.of(context).colorScheme.primaryContainer,
-          backgroundImage: imageProvider,
-          onBackgroundImageError: hasNetworkImage ? (_, __) {} : null,
-          child: imageProvider == null
-              ? Icon(
-                  Icons.person_rounded,
-                  size: 48,
-                  color: theme.colorScheme.onPrimaryContainer,
-                )
-              : null,
-        ),
+        // showing picked memory photo or avatar (fallback lang dicebear api)
+        if (_selectedImage != null && !_removeAvatar)
+          CircleAvatar(
+            radius: 48,
+            backgroundColor: theme.colorScheme.primaryContainer,
+            backgroundImage: MemoryImage(_selectedImage!),
+          )
+        else
+          UserAvatar(
+            imageUrl: _removeAvatar ? '' : user.profilePicUrl,
+            seed: user.uuid,
+            radius: 48,
+          ),
         CircleAvatar(
           radius: 17,
           backgroundColor: Theme.of(context).colorScheme.primary,

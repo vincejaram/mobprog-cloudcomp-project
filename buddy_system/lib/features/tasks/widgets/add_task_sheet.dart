@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../config/app_config.dart';
+import '../../../core/services/world_time_service.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/app_inputs.dart';
+import '../../pedometer/providers/pedometer_provider.dart';
 import '../providers/tasks_provider.dart';
 
 class AddTaskSheet extends StatefulWidget {
@@ -20,68 +21,82 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final _stepGoalController = TextEditingController(text: '5000');
 
   late String _selectedCategory;
-  DateTime _selectedDueDate = DateTime.now().add(const Duration(hours: 3));
+  bool _enableStepCounter = false;
+
+  // checking kung may step/walk keyword sa task title bago payagan step counter
+  bool get _titleMentionsStepCounter {
+    final normalized = _titleController.text.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    return RegExp(r'\b(step|steps|walk|walking|pedometer)\b').hasMatch(normalized);
+  }
+
+  DateTime get _todayEndCutoff {
+    final now = WorldTimeService.currentManilaTime;
+    return DateTime(now.year, now.month, now.day, 23, 59, 0);
+  }
 
   @override
   void initState() {
     super.initState();
     final categories = context.read<TasksProvider>().categories;
     _selectedCategory = categories.first;
+    //disable agad step counter switch if hindi naka-mention step/walk sa title
+    _titleController.addListener(() {
+      if (!_titleMentionsStepCounter && _enableStepCounter) {
+        setState(() => _enableStepCounter = false);
+      } else {
+        setState(() {});
+      }
+    });
   }
 
   @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _stepGoalController.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickDueDateTime() async {
-    final pickedDate = await showDatePicker(
-      context: context,
-      initialDate: _selectedDueDate,
-      firstDate: DateTime.now().subtract(const Duration(days: 30)),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
-    );
-
-    if (pickedDate == null || !mounted) return;
-
-    final pickedTime = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(_selectedDueDate),
-    );
-
-    if (pickedTime == null || !mounted) return;
-
-    setState(() {
-      _selectedDueDate = DateTime(
-        pickedDate.year,
-        pickedDate.month,
-        pickedDate.day,
-        pickedTime.hour,
-        pickedTime.minute,
-      );
-    });
   }
 
   Future<void> _handleSaveTask() async {
     if (!_formKey.currentState!.validate()) return;
 
     final tasksProvider = context.read<TasksProvider>();
+    final pedoProvider = context.read<PedometerProvider>();
+
+    String finalDescription = _descriptionController.text.trim();
+    int? parsedSteps;
+
+    //naka-enable/valid muna title bago mag-attach ng [steps:n]
+    if (_enableStepCounter && _titleMentionsStepCounter) {
+      parsedSteps = int.tryParse(_stepGoalController.text.trim());
+      if (parsedSteps != null && parsedSteps > 0) {
+        finalDescription = finalDescription.isEmpty
+            ? '[steps:$parsedSteps]'
+            : '$finalDescription [steps:$parsedSteps]';
+      }
+    }
 
     final result = await tasksProvider.createTask(
       userUuid: widget.userUuid,
       title: _titleController.text,
-      description: _descriptionController.text,
+      description: finalDescription,
       category: _selectedCategory,
-      dueDate: _selectedDueDate,
+      dueDate: _todayEndCutoff,
     );
 
     if (!mounted) return;
 
     if (result.success) {
+      // turn ON pedometer immediately pag step task ang ni-log
+      await pedoProvider.syncWithUserTasks(
+        userUuid: widget.userUuid,
+        tasks: tasksProvider.allTasks,
+      );
+      if (!mounted) return;
       Navigator.of(context).pop();
       AppSnackBar.showSuccess(context, result.message);
     } else {
@@ -93,7 +108,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tasksProvider = context.watch<TasksProvider>();
-    final formattedDue = DateFormat('MMM d, y • h:mm a').format(_selectedDueDate);
+    // pwede lang i-toggle step counter may step/walk na nakalagay sa title
+    final canTrackSteps = _titleMentionsStepCounter;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -123,6 +139,10 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
+              ),
+              Text(
+                'Active immediately • Daily cutoff at 11:59 PM.',
+                style: theme.textTheme.bodySmall,
               ),
               const SizedBox(height: AppSpacing.md),
               CustomTextField(
@@ -167,31 +187,50 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                     ? null
                     : (val) {
                         if (val != null) {
-                          setState(() => _selectedCategory = val);
+                          setState(() {
+                            _selectedCategory = val;
+                          });
                         }
                       },
               ),
-              const SizedBox(height: AppSpacing.md),
-              InkWell(
-                borderRadius: BorderRadius.circular(AppSpacing.radius),
-                onTap: tasksProvider.isSaving ? null : _pickDueDateTime,
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: 'Due Date & Time',
-                    prefixIcon: const Icon(Icons.event_available_rounded, size: 20),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppSpacing.radius),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(formattedDue, style: theme.textTheme.bodyMedium),
-                      const Icon(Icons.edit_calendar_outlined, size: 18),
-                    ],
-                  ),
+              const SizedBox(height: AppSpacing.sm),
+              //naka-disable switch may step/walk sa task title
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Track with Step Counter',
+                  style: TextStyle(fontWeight: FontWeight.w600),
                 ),
+                subtitle: Text(
+                  canTrackSteps
+                      ? 'Turns on daily step tracking & auto-approves for all streakmates once reached'
+                      : 'Include "step" or "walk" in the task title to enable step counter tracking',
+                ),
+                value: canTrackSteps && _enableStepCounter,
+                onChanged: (!tasksProvider.isSaving && canTrackSteps)
+                    ? (val) {
+                        setState(() => _enableStepCounter = val);
+                      }
+                    : null,
               ),
+              if (canTrackSteps && _enableStepCounter) ...[
+                const SizedBox(height: AppSpacing.sm),
+                CustomTextField(
+                  controller: _stepGoalController,
+                  label: 'Target Step Count',
+                  prefixIcon: Icons.directions_walk_rounded,
+                  keyboardType: TextInputType.number,
+                  enabled: !tasksProvider.isSaving,
+                  validator: (val) {
+                    if (!_enableStepCounter) return null;
+                    final parsed = int.tryParse((val ?? '').trim());
+                    if (parsed == null || parsed <= 0) {
+                      return 'Enter a valid step goal (e.g. 5000).';
+                    }
+                    return null;
+                  },
+                ),
+              ],
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
                 label: 'Save Task',

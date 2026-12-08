@@ -127,7 +127,7 @@ class StreakProofService {
     };
   }
 
-  //get chat messages ng buddies from db
+  //get chat messages ng buddies from db (no Content-Type header on GET to avoid CORS OPTIONS preflight failure on Web)
   Future<List<ChatMessage>> fetchStreakMessages({
     required String userUuid,
     required String buddyUuid,
@@ -143,8 +143,8 @@ class StreakProofService {
       },
     );
 
-    var res = await http.get(uri, headers: getHeaders(userUuid: userUuid));
-    debugPrint('FETCH CHAT -> chatId: $chatId | user: $userUuid | buddy: $buddyUuid | status: ${res.statusCode} | body: ${res.body}');
+    var res = await http.get(uri);
+    debugPrint('FETCH CHAT -> chatId: $chatId | user: $userUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}');
     var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['messages'] is List) {
@@ -251,7 +251,7 @@ class StreakProofService {
       headers: getHeaders(userUuid: senderUuid),
       body: jsonEncode(bodyMap),
     );
-    debugPrint('SEND CHAT -> chatId: $chatId | sender: $senderUuid | buddy: $buddyUuid | status: ${res.statusCode} | body: ${res.body}');
+    debugPrint('SEND CHAT -> chatId: $chatId | sender: $senderUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}');
     var data = decodeBody(res.body);
 
     if (res.statusCode == 200) {
@@ -282,7 +282,7 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to send message.');
   }
 
-  //getting current streak info ng user per buddy pair
+  //getting current streak info ng user per buddy pair (no Content-Type on GET to avoid CORS preflight)
   Future<StreakData> fetchStreak(String uuid, {String? buddyUuid}) async {
     Map<String, String> query = {'uuid': uuid};
     if (buddyUuid != null && buddyUuid.isNotEmpty) {
@@ -290,7 +290,7 @@ class StreakProofService {
     }
     var uri = Uri.parse('${AppConfig.baseUrl}$streakCounterPath')
         .replace(queryParameters: query);
-    var res = await http.get(uri, headers: getHeaders(userUuid: uuid));
+    var res = await http.get(uri);
     var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['streak'] != null) {

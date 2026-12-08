@@ -21,10 +21,12 @@ class ProofBuddyOption {
 class ConfirmProofResult {
   final String imagePath;
   final List<String> selectedBuddyUuids;
+  final String caption;
 
   ConfirmProofResult({
     required this.imagePath,
     required this.selectedBuddyUuids,
+    this.caption = '',
   });
 }
 
@@ -32,12 +34,14 @@ class ConfirmProofScreen extends StatefulWidget {
   final String imagePath;
   final List<ProofBuddyOption> buddyOptions;
   final String? currentBuddyUuid;
+  final String initialCaption;
 
   const ConfirmProofScreen({
     super.key,
     required this.imagePath,
     this.buddyOptions = const [],
     this.currentBuddyUuid,
+    this.initialCaption = '',
   });
 
   @override
@@ -52,14 +56,29 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
 
   //list ng selected buddy uuids (default kasama current chat buddy)
   List<String> selectedBuddyIds = [];
+  late final TextEditingController _captionController;
 
   @override
   void initState() {
     super.initState();
+    _captionController = TextEditingController(text: widget.initialCaption);
     if (widget.currentBuddyUuid != null && widget.currentBuddyUuid!.isNotEmpty) {
       selectedBuddyIds.add(widget.currentBuddyUuid!);
+    } else if (widget.buddyOptions.isNotEmpty) {
+      //pag galing sa send to all, pre-select lahat ng di pa approved today
+      for (final b in widget.buddyOptions) {
+        if (!b.alreadyApprovedToday) {
+          selectedBuddyIds.add(b.buddyUuid);
+        }
+      }
     }
     compressImage();
+  }
+
+  @override
+  void dispose() {
+    _captionController.dispose();
+    super.dispose();
   }
 
   //compress muna yung pic before upload para di masyadong mabigat since 4.5mb lang limit acc to emman
@@ -124,17 +143,14 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
   //balik chat screen w/ final path pag tapos na mag-compress
   void sendProofToChat(String pathToSend) {
     if (isCompressing == false) {
-      //pag walang pinasang buddyOptions, balik string pa rin para compatible sa lumang callers
-      if (widget.buddyOptions.isEmpty) {
-        Navigator.of(context).pop(pathToSend);
-      } else {
-        Navigator.of(context).pop(
-          ConfirmProofResult(
-            imagePath: pathToSend,
-            selectedBuddyUuids: selectedBuddyIds,
-          ),
-        );
-      }
+      final finalCaption = _captionController.text.trim();
+      Navigator.of(context).pop(
+        ConfirmProofResult(
+          imagePath: pathToSend,
+          selectedBuddyUuids: selectedBuddyIds,
+          caption: finalCaption,
+        ),
+      );
     }
   }
 
@@ -169,7 +185,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
 
     //NEW COMMENT multi-buddy selector chips pag may ibang friends sa list
     Widget buddySelectorWidget = SizedBox.shrink();
-    if (widget.buddyOptions.length > 1) {
+    if (widget.buddyOptions.isNotEmpty) {
       buddySelectorWidget = Padding(
         padding: EdgeInsets.symmetric(
           horizontal: (MediaQuery.sizeOf(context).width) * 0.04,
@@ -225,7 +241,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
       );
     }
 
-    var sendButtonLabel = 'Send to Chat';
+    var sendButtonLabel = 'Send Proof';
     if (selectedBuddyIds.length > 1) {
       sendButtonLabel = 'Send to ${selectedBuddyIds.length} Chats';
     }
@@ -238,6 +254,22 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
             child: imageArea,
           ),
           sizeTextWidget,
+          //editable proof message input before i-send
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: (MediaQuery.sizeOf(context).width) * 0.04,
+              vertical: 6,
+            ),
+            child: TextField(
+              controller: _captionController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Proof message',
+                hintText: 'Add a note with your proof...',
+                prefixIcon: Icon(Icons.edit_note_rounded),
+              ),
+            ),
+          ),
           buddySelectorWidget,
           Padding(
             padding: EdgeInsets.all((MediaQuery.sizeOf(context).width) * 0.04),
@@ -262,9 +294,11 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
                       backgroundColor: Colors.deepOrange,
                       minimumSize: Size(0, 48),
                     ),
-                    onPressed: () {
-                      sendProofToChat(finalPath);
-                    },
+                    onPressed: selectedBuddyIds.isEmpty && widget.buddyOptions.isNotEmpty
+                        ? null
+                        : () {
+                            sendProofToChat(finalPath);
+                          },
                     child: Text(
                       sendButtonLabel,
                       style: TextStyle(color: Colors.white),

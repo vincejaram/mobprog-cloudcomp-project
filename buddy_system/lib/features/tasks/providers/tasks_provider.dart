@@ -1,12 +1,13 @@
 import 'package:flutter/foundation.dart';
 
-import '../../models/task_model.dart';
-import '../services/api_tasks_service.dart';
+import '../../../core/services/world_time_service.dart';
+import '../../../models/task_model.dart';
+import '../services/tasks_service.dart';
 
 class TasksProvider extends ChangeNotifier {
-  final ApiTasksService _tasksService;
+  final TasksService _tasksService;
 
-  TasksProvider({required ApiTasksService tasksService})
+  TasksProvider({required TasksService tasksService})
       : _tasksService = tasksService;
 
   List<TaskModel> _tasks = [];
@@ -19,7 +20,7 @@ class TasksProvider extends ChangeNotifier {
   String? _errorMessage;
 
   List<TaskModel> get allTasks => _tasks;
-  List<String> get categories => ApiTasksService.predeterminedCategories;
+  List<String> get categories => TasksService.predeterminedCategories;
   String get selectedCategoryFilter => _selectedCategoryFilter;
   TaskStatusTag? get selectedStatusFilter => _selectedStatusFilter;
   String get searchQuery => _searchQuery;
@@ -99,6 +100,8 @@ class TasksProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      //syncing authoritative Manila time before i-load tasks para tama yung Past Due check
+      await WorldTimeService.fetchAuthoritativeManilaTime();
       _tasks = await _tasksService.getTasks(userUuid: userUuid);
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');

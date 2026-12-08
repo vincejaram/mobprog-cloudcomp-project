@@ -149,10 +149,10 @@ packages:
     dependency: transitive
     description:
       name: cupertino_ui
-      sha256: c3eaf7f5bdfee36deb0b14a4cbf7602f1b6b8d8b8576b81f38fc08c25881c94c
+      sha256: "97e193a476a8aae209594f9378dfffe4912ab9a4fe9616a8caacdcb788a8133f"
       url: "https://pub.dev"
     source: hosted
-    version: "1.1.7"
+    version: "1.1.8"
   dbus:
     dependency: transitive
     description:
@@ -565,14 +565,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
-  listen:
-    dependency: transitive
-    description:
-      name: listen
-      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.0.1"
   logging:
     dependency: transitive
     description:
@@ -601,10 +593,10 @@ packages:
     dependency: "direct main"
     description:
       name: material_ui
-      sha256: "222670e8b0340f8dd873b21e7a5fcc7fd1872402faa3b21848cd6d96366a3c88"
+      sha256: a18af9f26adffed477925df0217e9a34e0ec932c5a67cc5588a7fa1e21e1cad7
       url: "https://pub.dev"
     source: hosted
-    version: "1.12.0"
+    version: "1.13.0"
   meta:
     dependency: transitive
     description:
@@ -613,8 +605,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.0"
-<<<<<<< HEAD
-=======
   mime:
     dependency: transitive
     description:
@@ -623,7 +613,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
->>>>>>> 0aad630d632cb29604f3ad20fe97a1dbe6586f7b
   nested:
     dependency: transitive
     description:
@@ -728,7 +717,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.3.0"
-<<<<<<< HEAD
   pedometer:
     dependency: "direct main"
     description:
@@ -781,11 +769,10 @@ packages:
     dependency: transitive
     description:
       name: permission_handler_windows
-      sha256: e7300ba3302b5962686bc31b03941507aa270346d2e5a39fc391d060898201cd
+      sha256: c508eefdb8525d975a89e4e17d889d0ec6b37540229a81557ae6feda6adf5244
       url: "https://pub.dev"
     source: hosted
-    version: "0.2.7"
-=======
+    version: "0.2.8"
   petitparser:
     dependency: transitive
     description:
@@ -794,7 +781,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "7.1.0"
->>>>>>> 0aad630d632cb29604f3ad20fe97a1dbe6586f7b
   platform:
     dependency: transitive
     description:
@@ -948,12 +934,9 @@ packages:
     dependency: transitive
     description:
       name: test_api
-      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
+      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"
       url: "https://pub.dev"
     source: hosted
-<<<<<<< HEAD
-    version: "0.7.14"
-=======
     version: "0.7.12"
   timezone:
     dependency: "direct main"
@@ -963,7 +946,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.11.2"
->>>>>>> 0aad630d632cb29604f3ad20fe97a1dbe6586f7b
   typed_data:
     dependency: transitive
     description:

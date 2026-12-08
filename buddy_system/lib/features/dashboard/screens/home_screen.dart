@@ -1,45 +1,119 @@
-// lib/features/dashboard/screens/home_screen.dart
-//
-// Home screen that lists the user's step tasks and opens PedometerScreen.
-// Reads the logged-in user from AuthProvider, so no constructor args needed.
-
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../config/app_config.dart';
+import '../../../core/services/world_time_service.dart';
+import '../../../core/widgets/app_feedback.dart';
+import '../../../core/widgets/user_avatar.dart';
+import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../camera_proof/widgets/quick_proof_helper.dart';
-import 'pedometer_screen.dart';
-
-// Same API Gateway as ApiAuthService. TODO: replace <approve-route> with the
-// route that points to your auto-approve Lambda (e.g. /tasks/approve).
-const String kApiBaseUrl =
-    'https://n2ifyru5ti.execute-api.ap-southeast-2.amazonaws.com/dev';
-const String kApproveTaskUrl = '$kApiBaseUrl/<approve-route>';
-
-/// A step task from the BuddySystem_Tasks table.
-class StepTask {
-  final String taskId; // "taskid" in DynamoDB
-  final String title;
-  final int stepGoal;
-  final DateTime expiresAt; // "expiresat" in DynamoDB
-  final bool approved; // approvalStatus == "approved"
-
-  const StepTask({
-    required this.taskId,
-    required this.title,
-    required this.stepGoal,
-    required this.expiresAt,
-    this.approved = false,
-  });
-
-  bool get isExpired => DateTime.now().isAfter(expiresAt);
-}
+import '../../chat/screens/streak_chat_list_screen.dart';
+import '../../chat/services/streak_proof_service.dart';
+import '../../friends/screens/friends_screen.dart';
+import '../../friends/services/api_friends_service.dart';
+import '../../pedometer/providers/pedometer_provider.dart';
+import '../../pedometer/screens/pedometer_screen.dart';
+import '../../profile/screens/profile_screen.dart';
+import '../../reporting/screens/issue_report_screen.dart';
+import '../../tasks/screens/task_screen.dart';
+import '../../tasks/services/tasks_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
-  Future<void> _handleLogout(BuildContext context) async {
-    final confirmed = await AppDialogs.showConfirmation(
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  // flag para sa Send to All check icon kapag approved na ng lahat ng streakmates
+  bool _approvedByAllStreakmates = false;
+  //flag para maiwasan double-tap sa streak chats. nagawa ko kasi before
+  bool _isOpeningChats = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _syncHomeStatus();
+    });
+  }
+
+  //chine-check kung may active step task at kung approved na ng lahat ng accepted streakmates
+  Future<void> _syncHomeStatus() async {
+    final user = context.read<AuthProvider>().currentUser;
+    if (user == null || !mounted) return;
+
+    final pedoProvider = context.read<PedometerProvider>();
+    await pedoProvider.refreshFromServer(user.uuid);
+
+    try {
+      final tasks = await TasksService().getTasks(userUuid: user.uuid);
+      final friends = await ApiFriendsService().getFriends(userUuid: user.uuid);
+      final acceptedFriends = friends
+          .where(
+            (f) =>
+                f.status.toLowerCase() == 'accepted' &&
+                f.friendUuid.isNotEmpty &&
+                f.friendUuid != user.uuid,
+          )
+          .toList();
+
+      if (acceptedFriends.isEmpty || tasks.isEmpty) {
+        if (mounted) {
+          setState(() => _approvedByAllStreakmates = false);
+        }
+        return;
+      }
+
+      // chine-check sa messages accepted streakmates kung approved na kahit isang task for the day
+      final streakService = StreakProofService();
+      final now = WorldTimeService.currentManilaTime;
+      final taskIds = tasks.map((t) => t.taskId).toSet();
+      var anyTaskApprovedByAll = false;
+
+      for (final taskId in taskIds) {
+        var approvedInAllChats = true;
+        for (final friend in acceptedFriends) {
+          final msgs = await streakService.fetchStreakMessages(
+            userUuid: user.uuid,
+            buddyUuid: friend.friendUuid,
+          );
+          final approvedForBuddy = msgs.any((m) {
+            final isMine = m.senderId == user.uuid ||
+                m.senderId == DummyChatData.currentUserId;
+            final isToday = m.timestamp.year == now.year &&
+                m.timestamp.month == now.month &&
+                m.timestamp.day == now.day;
+            return isMine &&
+                isToday &&
+                m.taskId == taskId &&
+                m.proofStatus == ProofStatus.approved;
+          });
+          if (!approvedForBuddy) {
+            approvedInAllChats = false;
+            break;
+          }
+        }
+        if (approvedInAllChats) {
+          anyTaskApprovedByAll = true;
+          break;
+        }
+      }
+
+      if (mounted) {
+        setState(() => _approvedByAllStreakmates = anyTaskApprovedByAll);
+      }
+    } catch (_) {
+      // Panatilihin ang kasalukuyang state kung may transient error
+    }
+  }
+
+  //logout confirmation dialog
+  Future<void> handleLogout() async {
+    bool confirmed = await AppDialogs.showConfirmation(
       context: context,
       title: 'Logout Confirmation',
       message: 'Are you sure you want to log out?',
@@ -47,62 +121,90 @@ class HomeScreen extends StatefulWidget {
       isDestructive: true,
     );
 
-  Future<void> _refresh() async {
-    // TODO: fetch tasks for the logged-in user's uuid from your API.
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
-    setState(() => _tasks = List.of(_tasks));
-  }
-
-  Future<void> _openPedometer(StepTask task) async {
-    final user = context.read<AuthProvider>().currentUser;
-    if (user == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Please log in again.')));
+    if (confirmed == false || mounted == false) {
       return;
     }
+
+    await context.read<AuthProvider>().logout();
+  }
+
+  //for opening StreakChatListScreen gamit available camera sa device
+  Future<void> openStreakChats() async {
+    //para pigilan sabay-sabay na pag-push ng chat list screen
+    if (_isOpeningChats) return;
+    _isOpeningChats = true;
+
+    try {
+      var cameras = await availableCameras();
+      if (mounted == false) return;
+
+      if (cameras.isEmpty) {
+        AppSnackBar.showError(context, 'No camera found on this device.');
+        return;
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => StreakChatListScreen(camera: cameras.first),
+        ),
+      );
+      if (mounted) {
+        await _syncHomeStatus();
+      }
+    } catch (e) {
+      if (mounted == false) return;
+      AppSnackBar.showError(context, 'Could not open camera for chats: $e');
+    } finally {
+      _isOpeningChats = false;
+    }
+  }
+
+  // ni-remove ko step modal. diretso sa pedometerscreen kung may naka-set na step task sa Daily Tasks
+  Future<void> openStepCounterScreen() async {
+    final user = context.read<AuthProvider>().currentUser;
+    final pedoProvider = context.read<PedometerProvider>();
+    final activeStepTask = pedoProvider.activeStepTask;
+
+    if (user == null ||
+        !pedoProvider.hasActiveStepTask ||
+        activeStepTask == null) {
+      AppSnackBar.showError(
+        context,
+        'Log a step task in Daily Tasks first to use the Step Counter.',
+      );
+      return;
+    }
+
+    final approveUrl = '${AppConfig.baseUrl}/auto_approval';
 
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => PedometerScreen(
-          userId: user.uuid, // TODO: rename if UserModel uses another field
-          taskId: task.taskId,
-          stepGoal: task.stepGoal,
-          approveUrl: kApproveTaskUrl,
+        builder: (context) => PedometerScreen(
+          userId: user.uuid,
+          taskId: activeStepTask.taskId,
+          stepGoal: pedoProvider.stepGoal > 0 ? pedoProvider.stepGoal : 5000,
+          approveUrl: approveUrl,
         ),
       ),
     );
-    // Reload after returning so approved tasks update.
-    _refresh();
+    if (mounted) {
+      await _syncHomeStatus();
+    }
   }
 
-  String _greeting() {
-    final h = DateTime.now().hour;
-    if (h < 12) return 'Good morning';
-    if (h < 18) return 'Good afternoon';
+  String getGreeting() {
+    var hour = WorldTimeService.currentManilaTime.hour;
+    if (hour < 12) {
+      return 'Good morning';
+    } else if (hour < 18) {
+      return 'Good afternoon';
+    }
     return 'Good evening';
   }
 
-  String _formatNumber(int n) {
-    final s = n.toString();
-    final buf = StringBuffer();
-    for (int i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buf.write(',');
-      buf.write(s[i]);
-    }
-    return buf.toString();
-  }
-
-  String _timeLeft(DateTime t) {
-    final d = t.difference(DateTime.now());
-    if (d.isNegative) return 'Expired';
-    if (d.inDays >= 1) return '${d.inDays}d left';
-    if (d.inHours >= 1) return '${d.inHours}h left';
-    return '${d.inMinutes}m left';
-  }
-
-  //reusable helper para sa malalaking action cards sa home screen para maximize yung screen space
+  //reusable helper para sa action cards sa home screen
   Widget buildHomeActionCard({
     required BuildContext context,
     required IconData icon,
@@ -110,71 +212,78 @@ class HomeScreen extends StatefulWidget {
     required Color cardTintColor,
     required String title,
     required String subtitle,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
+    bool showApprovedCheck = false,
+    bool isDisabled = false,
   }) {
     var screenHeight = MediaQuery.sizeOf(context).height;
     var screenWidth = MediaQuery.sizeOf(context).width;
+    final effectiveTint = isDisabled ? Colors.grey.shade200 : cardTintColor;
+    final effectiveColor = isDisabled ? Colors.grey.shade500 : iconColor;
 
     return Expanded(
       child: Card(
-        elevation: 2,
-        color: cardTintColor,
+        elevation: isDisabled ? 0 : 2,
+        color: effectiveTint,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
+          onTap: isDisabled ? null : onTap,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: screenWidth*0.05,
-              vertical: screenHeight*0.015,
+              horizontal: screenWidth * 0.035,
+              vertical: screenHeight * 0.012,
             ),
-            child: Row(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                //malaking icon container para mas kita at madali i-tap
-                Container(
-                  padding: EdgeInsets.all(screenWidth*0.035),
-                  decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    icon,
-                    color: iconColor,
-                    size: screenHeight*0.04,
-                  ),
-                ),
-                SizedBox(width: screenWidth*0.04),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
+                //header row para sa icon at check icon kapag approved na ng lahat
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Container(
+                      padding: EdgeInsets.all(screenWidth * 0.025),
+                      decoration: BoxDecoration(
+                        color: effectiveColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      SizedBox(height: screenHeight*0.005),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: Colors.grey.shade700,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      child: Icon(
+                        icon,
+                        color: effectiveColor,
+                        size: screenHeight * 0.032,
                       ),
-                    ],
-                  ),
+                    ),
+                    if (showApprovedCheck)
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: AppColors.success,
+                        size: 22,
+                      ),
+                  ],
                 ),
-                Icon(
-                  Icons.chevron_right,
-                  size: screenHeight*0.035,
-                  color: Colors.grey.shade600,
+                SizedBox(height: screenHeight * 0.01),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: isDisabled ? Colors.grey.shade600 : null,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.grey.shade700,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -186,313 +295,201 @@ class HomeScreen extends StatefulWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthProvider>().currentUser;
-    final userName = user?.firstName ?? 'Buddy';
+    var user = context.watch<AuthProvider>().currentUser;
+    final pedoProvider = context.watch<PedometerProvider>();
+    final stepTaskEnabled = pedoProvider.hasActiveStepTask;
 
-    final active = _tasks.where((t) => !t.approved && !t.isExpired).toList();
-    final done = _tasks.where((t) => t.approved).length;
+    var userName = 'Buddy';
+    if (user != null) {
+      if (user.firstName.trim().isNotEmpty) {
+        userName = user.firstName.trim();
+      } else if (user.username.trim().isNotEmpty) {
+        userName = user.username.trim();
+      }
+    }
 
-    return Theme(
-      data: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: PedoColors.bg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: PedoColors.primary,
-          brightness: Brightness.dark,
-        ),
-      ),
-      child: Scaffold(
-        body: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                _buildHeader(userName),
-                const SizedBox(height: 24),
-                _buildHero(active),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _MiniStat(
-                        icon: Icons.pending_actions_rounded,
-                        color: PedoColors.orange,
-                        value: '${active.length}',
-                        label: 'Active tasks',
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _MiniStat(
-                        icon: Icons.check_circle_rounded,
-                        color: PedoColors.accent,
-                        value: '$done',
-                        label: 'Completed',
-                      ),
-                    ),
-                  ],
+    var screenWidth = MediaQuery.sizeOf(context).width;
+    var screenHeight = MediaQuery.sizeOf(context).height;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('BuddySystem'),
+        actions: [
+          // profile button gamit DiceBear API avatar
+          IconButton(
+            tooltip: 'Profile',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const ProfileScreen(),
                 ),
-                const SizedBox(height: 28),
-                const Text(
-                  'Step tasks',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                if (_tasks.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 32),
-                    child: Center(
-                      child: Text(
-                        'No step tasks yet.',
-                        style: TextStyle(color: PedoColors.muted),
-                      ),
-                    ),
-                  ),
-                ..._tasks.map(_buildTaskCard),
-              ],
+              );
+            },
+            icon: UserAvatar(
+              imageUrl: user?.profilePicUrl ?? '',
+              seed: user?.uuid ?? 'buddy',
+              radius: 16,
             ),
           ),
-        ),
+          IconButton(
+            tooltip: 'Logout',
+            onPressed: () {
+              handleLogout();
+            },
+            icon: Icon(Icons.logout_rounded),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildHeader(String userName) {
-    return Row(
-      children: [
-        Expanded(
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: screenWidth * 0.04,
+            vertical: screenHeight * 0.015,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _greeting(),
-                style: const TextStyle(color: PedoColors.muted, fontSize: 14),
+                getGreeting(),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: Colors.grey.shade600,
+                ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: 2),
               Text(
-                'Hi, $userName',
-                style: const TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
+                'Hi, $userName!',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: screenHeight * 0.015),
+              // Row 1: Streak Chats & Send Proof to All
+              Expanded(
+                child: Row(
+                  children: [
+                    buildHomeActionCard(
+                      context: context,
+                      icon: Icons.local_fire_department_rounded,
+                      iconColor: Colors.deepOrange,
+                      cardTintColor: Colors.orange.shade50,
+                      title: 'Streak Chats',
+                      subtitle: 'Chat with buddies & verify proofs',
+                      onTap: () {
+                        openStreakChats();
+                      },
+                    ),
+                    SizedBox(width: screenWidth * 0.03),
+                    //check icon lalabas lang kapag approved na ng lahat ng streakmates
+                    buildHomeActionCard(
+                      context: context,
+                      icon: Icons.send_to_mobile_rounded,
+                      iconColor: Colors.indigo,
+                      cardTintColor: Colors.indigo.shade50,
+                      title: 'Send to All',
+                      subtitle: 'Broadcast daily proof to buddies',
+                      showApprovedCheck: _approvedByAllStreakmates,
+                      onTap: () {
+                        QuickProofHelper.startQuickProofFlow(context);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: screenHeight * 0.012),
+              // Row 2: Daily Tasks & Step Counter
+              Expanded(
+                child: Row(
+                  children: [
+                    buildHomeActionCard(
+                      context: context,
+                      icon: Icons.checklist_rounded,
+                      iconColor: Colors.blue,
+                      cardTintColor: Colors.blue.shade50,
+                      title: 'Daily Tasks',
+                      subtitle: 'Manage shared daily tasks',
+                      onTap: () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const TaskScreen(),
+                          ),
+                        );
+                        if (mounted) {
+                          await _syncHomeStatus();
+                        }
+                      },
+                    ),
+                    SizedBox(width: screenWidth * 0.03),
+                    // naka-disable kung walang piniling step task sa daily rasks
+                    buildHomeActionCard(
+                      context: context,
+                      icon: Icons.directions_walk_rounded,
+                      iconColor: Colors.teal,
+                      cardTintColor: Colors.teal.shade50,
+                      title: 'Step Counter',
+                      subtitle: stepTaskEnabled
+                          ? '${pedoProvider.dailySteps} / ${pedoProvider.stepGoal} steps'
+                          : 'Set a step task in Daily Tasks',
+                      isDisabled: !stepTaskEnabled,
+                      onTap: () {
+                        openStepCounterScreen();
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(height: screenHeight * 0.012),
+              // Row 3: Friends & Report an Issue
+              Expanded(
+                child: Row(
+                  children: [
+                    buildHomeActionCard(
+                      context: context,
+                      icon: Icons.group_rounded,
+                      iconColor: Colors.purple,
+                      cardTintColor: Colors.purple.shade50,
+                      title: 'Friends',
+                      subtitle: 'Find buddies & requests',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const FriendsScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    SizedBox(width: screenWidth * 0.03),
+                    buildHomeActionCard(
+                      context: context,
+                      icon: Icons.bug_report_outlined,
+                      iconColor: Colors.red.shade700,
+                      cardTintColor: Colors.red.shade50,
+                      title: 'Report Issue',
+                      subtitle: 'Report bugs or app problems',
+                      onTap: () {
+                        if (user == null) {
+                          AppSnackBar.showError(context, 'Please log in first.');
+                          return;
+                        }
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                IssueReportScreen(userId: user.uuid),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
         ),
-        CircleAvatar(
-          radius: 24,
-          backgroundColor: PedoColors.primary.withValues(alpha: 0.25),
-          child: Text(
-            userName.isNotEmpty ? userName[0].toUpperCase() : '?',
-            style: const TextStyle(
-              color: PedoColors.primary,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHero(List<StepTask> active) {
-    final next = active.isNotEmpty ? active.first : null;
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [PedoColors.primary, Color(0xFF3A8DFF), PedoColors.accent],
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  next == null ? 'All caught up!' : 'Next up',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  next == null
-                      ? 'No active step tasks'
-                      : '${next.title}\n${_formatNumber(next.stepGoal)} steps',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    height: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                if (next != null)
-                  FilledButton.icon(
-                    onPressed: () => _openPedometer(next),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: PedoColors.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text(
-                      'Start walking',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Icon(
-            Icons.directions_walk_rounded,
-            size: 72,
-            color: Colors.white.withValues(alpha: 0.9),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTaskCard(StepTask task) {
-    final expired = task.isExpired && !task.approved;
-    final color = task.approved
-        ? PedoColors.accent
-        : expired
-        ? PedoColors.muted
-        : PedoColors.primary;
-    final statusText = task.approved ? 'Completed' : _timeLeft(task.expiresAt);
-    final canStart = !task.approved && !expired;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: PedoColors.card,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: canStart ? () => _openPedometer(task) : null,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Icon(
-                    task.approved
-                        ? Icons.check_rounded
-                        : Icons.directions_walk_rounded,
-                    color: color,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        task.title,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: expired ? PedoColors.muted : PedoColors.text,
-                          decoration: task.approved
-                              ? TextDecoration.lineThrough
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_formatNumber(task.stepGoal)} steps • $statusText',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: PedoColors.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (canStart)
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: PedoColors.muted,
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String value;
-  final String label;
-
-  const _MiniStat({
-    required this.icon,
-    required this.color,
-    required this.value,
-    required this.label,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: PedoColors.card,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                label,
-                style: const TextStyle(fontSize: 12, color: PedoColors.muted),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

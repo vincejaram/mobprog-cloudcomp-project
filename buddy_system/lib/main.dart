@@ -14,6 +14,7 @@ import 'features/profile/providers/profile_provider.dart';
 import 'features/profile/services/api_profile_service.dart';
 import 'features/notifications/providers/notification_provider.dart';
 import 'features/notifications/services/local_notification_service.dart';
+import 'features/pedometer/providers/pedometer_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,6 +53,9 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider<NotificationProvider>.value(
           value: notificationProvider,
+        ),
+        ChangeNotifierProvider<PedometerProvider>.value(
+          value: PedometerProvider(),
         ),
       ],
       child: BuddySystemApp(

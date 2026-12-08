@@ -1,12 +1,3 @@
-// Dependencies (pubspec.yaml):
-//   pedometer: ^4.0.2
-//   permission_handler: ^11.3.1
-//   http: ^1.2.2
-//
-// Android: add to AndroidManifest.xml
-//   <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
-// iOS: add NSMotionUsageDescription to Info.plist
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -131,8 +122,8 @@ class _PedometerScreenState extends State<PedometerScreen>
 
   late final AnimationController _pulse;
 
-  // sample lang for weekly history
-  final List<int> _weekHistory = [6420, 8210, 10350, 7120, 9450, 4300, 0];
+  // start sa 0 para hindi magpakita ng fake average steps kapag wala pang naka-log na history
+  final List<int> _weekHistory = [0, 0, 0, 0, 0, 0, 0];
   final List<String> _weekDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   @override

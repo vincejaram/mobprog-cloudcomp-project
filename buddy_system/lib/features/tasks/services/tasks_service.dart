@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/app_config.dart';
-import '../../models/task_model.dart';
+import '../../../models/task_model.dart';
 
 class TaskActionResult {
   final bool success;
@@ -29,7 +29,7 @@ class TaskActionResult {
   }
 }
 
-class ApiTasksService {
+class TasksService {
   static const String _localTasksPrefix = 'buddysystem_tasks_';
 
   static const List<String> predeterminedCategories = [
@@ -40,12 +40,32 @@ class ApiTasksService {
     'Others',
   ];
 
+  //merge local and  remote tasks para di mawala yung mga na-log na tasks
+  List<TaskModel> _mergeTasks(
+    List<TaskModel> remoteTasks,
+    List<TaskModel> localTasks,
+  ) {
+    final mergedById = <String, TaskModel>{};
+
+    for (final task in localTasks) {
+      mergedById[task.taskId] = task;
+    }
+    for (final task in remoteTasks) {
+      mergedById[task.taskId] = task;
+    }
+
+    return mergedById.values.toList();
+  }
+
   Future<List<TaskModel>> getTasks({required String userUuid}) async {
+    final localTasks = await _loadLocalTasks(userUuid);
+
     try {
+      // gamit uuid query param based on updated Lambda get_user()
       final uri = Uri.https(
         AppConfig.apiUrl,
         '${AppConfig.stage}/tasks',
-        {'userUuid': userUuid},
+        {'uuid': userUuid},
       );
 
       final response = await http.get(
@@ -59,15 +79,17 @@ class ApiTasksService {
           final remoteTasks = (decoded['tasks'] as List)
               .map((item) => TaskModel.fromJson(item as Map<String, dynamic>))
               .toList();
-          await _cacheTasksLocally(userUuid, remoteTasks);
-          return remoteTasks;
+          // naka-cache tasks na kahit kulang/filtered ang response
+          final merged = _mergeTasks(remoteTasks, localTasks);
+          await _cacheTasksLocally(userUuid, merged);
+          return merged;
         }
       }
     } catch (_) {
-      // Fallback to local storage when offline or endpoint is not yet live
+      // Fallback to local storage when offline
     }
 
-    return _loadLocalTasks(userUuid);
+    return localTasks;
   }
 
   Future<TaskActionResult> createTask({
@@ -77,11 +99,11 @@ class ApiTasksService {
     required String category,
     required DateTime dueDate,
   }) async {
-    final nowIso = DateTime.now().toIso8601String();
-    final generatedId = 'task_${DateTime.now().millisecondsSinceEpoch}';
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final fallbackId = 'task_${DateTime.now().millisecondsSinceEpoch}';
 
-    final newTask = TaskModel(
-      taskId: generatedId,
+    final draftTask = TaskModel(
+      taskId: fallbackId,
       userUuid: userUuid,
       title: title.trim(),
       description: description.trim(),
@@ -97,17 +119,24 @@ class ApiTasksService {
         '${AppConfig.stage}/tasks',
       );
 
+      //toUtc().toIso8601String() para hindi ma-flag na expired agad sa UTC check ng backend
       final response = await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(newTask.toJson()),
+        body: jsonEncode({
+          'uuid': userUuid,
+          'title': draftTask.title,
+          'description': draftTask.description,
+          'category': draftTask.category,
+          'dueDate': draftTask.dueDate.toUtc().toIso8601String(),
+        }),
       );
 
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body) as Map<String, dynamic>;
         final saved = decoded['data'] is Map<String, dynamic>
             ? TaskModel.fromJson(decoded['data'] as Map<String, dynamic>)
-            : newTask;
+            : draftTask;
         await _upsertLocalTask(userUuid, saved);
         return TaskActionResult.success(
           message: decoded['message']?.toString() ?? 'Task logged!',
@@ -118,10 +147,10 @@ class ApiTasksService {
       // Local fallback
     }
 
-    await _upsertLocalTask(userUuid, newTask);
+    await _upsertLocalTask(userUuid, draftTask);
     return TaskActionResult.success(
       message: 'Task logged!',
-      task: newTask,
+      task: draftTask,
     );
   }
 
@@ -129,7 +158,7 @@ class ApiTasksService {
     required TaskModel task,
     required bool isCompleted,
   }) async {
-    final updatedTask = task.copyWith(isCompleted: isCompleted);
+    final optimisticTask = task.copyWith(isCompleted: isCompleted);
 
     try {
       final uri = Uri.https(
@@ -137,36 +166,40 @@ class ApiTasksService {
         '${AppConfig.stage}/tasks/update',
       );
 
+      //send uuid, taskId, and isCompleted based sa Lambda update_task()
       final response = await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          'taskId': updatedTask.taskId,
-          'userUuid': updatedTask.userUuid,
-          'isCompleted': updatedTask.isCompleted,
-          'status': updatedTask.statusLabel,
+          'uuid': optimisticTask.userUuid,
+          'taskId': optimisticTask.taskId,
+          'isCompleted': optimisticTask.isCompleted,
         }),
       );
 
       if (response.statusCode == 200) {
-        await _upsertLocalTask(updatedTask.userUuid, updatedTask);
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final serverTask = decoded['data'] is Map<String, dynamic>
+            ? TaskModel.fromJson(decoded['data'] as Map<String, dynamic>)
+            : optimisticTask;
+        await _upsertLocalTask(serverTask.userUuid, serverTask);
         return TaskActionResult.success(
           message: isCompleted
               ? 'Task marked as Complete!'
-              : 'Task marked as ${updatedTask.statusLabel}.',
-          task: updatedTask,
+              : 'Task marked as ${serverTask.statusLabel}.',
+          task: serverTask,
         );
       }
     } catch (_) {
       // Local fallback
     }
 
-    await _upsertLocalTask(updatedTask.userUuid, updatedTask);
+    await _upsertLocalTask(optimisticTask.userUuid, optimisticTask);
     return TaskActionResult.success(
       message: isCompleted
           ? 'Task marked as Complete!'
-          : 'Task marked as ${updatedTask.statusLabel}.',
-      task: updatedTask,
+          : 'Task marked as ${optimisticTask.statusLabel}.',
+      task: optimisticTask,
     );
   }
 
@@ -183,7 +216,7 @@ class ApiTasksService {
       await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'userUuid': userUuid, 'taskId': taskId}),
+        body: jsonEncode({'uuid': userUuid, 'taskId': taskId}),
       );
     } catch (_) {
       // Local fallback
