@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../../core/services/world_time_service.dart';
 import '../../../models/chat.dart';
+import '../../../models/task_model.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../camera_proof/screens/confirm_proof_screen.dart';
 import '../../camera_proof/screens/take_picture_screen.dart';
@@ -17,7 +18,7 @@ import '../widgets/streak_chat_header.dart';
 
 class StreakChatScreen extends StatefulWidget {
   final StreakChatRoom chatRoom;
-  final CameraDescription camera;
+  final CameraDescription? camera;
 
   const StreakChatScreen({
     super.key,
@@ -103,6 +104,8 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       if (mounted == false) return;
       List<UserTask> loadedTasks = [];
       for (var t in apiTasks) {
+        // skip step tasks since may sarili nang proof system
+        if (t.isStepTask) continue;
         loadedTasks.add(
           UserTask(
             taskId: t.taskId,
@@ -180,9 +183,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     //sabay-sabay i-load tasks, streak, at messages para mas mabilis magbukas screen
     try {
       final results = await Future.wait<dynamic>([
-        TasksService().getTasks(userUuid: uuid).catchError((_) => <dynamic>[]),
+        TasksService().getTasks(userUuid: uuid).catchError((_) => <TaskModel>[]),
         streakProofService
             .fetchStreak(uuid, buddyUuid: widget.chatRoom.buddyUuid)
+            .then<StreakData?>((value) => value)
             .catchError((_) => null),
         streakProofService
             .fetchStreakMessages(
@@ -198,6 +202,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       if (apiTasks is List) {
         List<UserTask> loadedTasks = [];
         for (var t in apiTasks) {
+          if (t.isStepTask) continue;
           loadedTasks.add(
             UserTask(
               taskId: t.taskId,
@@ -365,14 +370,50 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       return;
     }
 
-    var resultPath = await Navigator.of(context).push<String>(
+    // kunin ang available camera kung null ang ipinasa mula sa chat list
+    CameraDescription? activeCamera = widget.camera;
+    if (activeCamera == null) {
+      try {
+        final cameras = await availableCameras();
+        if (cameras.isNotEmpty) {
+          activeCamera = cameras.first;
+        }
+      } catch (_) {}
+    }
+
+    if (activeCamera == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Camera is unavailable or permission was denied. You can still upload from gallery.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (mounted == false) return;
+    final CameraDescription cameraToUse = activeCamera;
+
+    var result = await Navigator.of(context).push<dynamic>(
       MaterialPageRoute(
-        builder: (context) => TakePictureScreen(camera: widget.camera),
+        builder: (context) => TakePictureScreen(camera: cameraToUse),
       ),
     );
 
-    if (resultPath == null || mounted == false) return;
-    await uploadAndSendImageProof(selectedTask, resultPath);
+    if (result == null || mounted == false) return;
+    if (result is ConfirmProofResult) {
+      await uploadAndSendImageProof(
+        selectedTask,
+        result.imagePath,
+        targetBuddyUuids: result.selectedBuddyUuids,
+        customProofText: result.caption,
+      );
+    } else if (result is String) {
+      await uploadAndSendImageProof(selectedTask, result);
+    }
   }
 
   //pili ng existing photo sa gallery tas pasa sa ConfirmProofScreen para ma-compress bago i-send

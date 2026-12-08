@@ -19,7 +19,14 @@ import 'features/pedometer/providers/pedometer_provider.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  final cameras = await availableCameras();
+  //try-catch kasi nagwa-white screen lang dati kapag naka-block camera permission sa chrome
+  List<CameraDescription> cameras = [];
+  try {
+    cameras = await availableCameras();
+  } catch (e) {
+    debugPrint('Camera permission denied or unavailable on startup: $e');
+  }
+
   final themeProvider = ThemeProvider();
   final notificationProvider = NotificationProvider()..loadPreferences();
 

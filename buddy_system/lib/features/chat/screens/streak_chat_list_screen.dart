@@ -9,7 +9,7 @@ import '../services/streak_proof_service.dart';
 import 'streak_chat_screen.dart';
 
 class StreakChatListScreen extends StatefulWidget {
-  final CameraDescription camera;
+  final CameraDescription? camera;
 
   const StreakChatListScreen({super.key, required this.camera});
 

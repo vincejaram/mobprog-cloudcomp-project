@@ -263,7 +263,7 @@ class _TaskViewState extends State<_TaskView> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        'Swipe left on a task to remove it for upcoming days.',
+                        'Swipe left to remove a task. Tasks complete automatically once your proof is approved.',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: secondaryTextColor,
                         ),
@@ -329,20 +329,19 @@ class _TaskViewState extends State<_TaskView> {
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Checkbox(
-                                  value: task.isCompleted,
-                                  onChanged: (_) async {
-                                    final res = await tasksProvider
-                                        .toggleTaskCompletion(task);
-                                    if (context.mounted && res.success) {
-                                      AppSnackBar.showSuccess(
-                                        context,
-                                        res.message,
-                                      );
-                                    }
-                                  },
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Icon(
+                                    task.isCompleted
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    color: task.isCompleted
+                                        ? AppColors.success
+                                        : secondaryTextColor,
+                                    size: 22,
+                                  ),
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:

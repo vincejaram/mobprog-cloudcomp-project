@@ -19,7 +19,7 @@ class AppRoutes {
   static const String home = '/home';
   static const String profile = '/profile';
   static const String friends = '/friends';
-  static const String themeSettings = '/theme-settings';
+  static const String settings = '/settings';
   static const String streakChats = '/streak-chats';
   static const String issueReport = '/issue-report';
   static const String notifications = '/notifications';

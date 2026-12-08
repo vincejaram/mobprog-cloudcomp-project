@@ -5,9 +5,16 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import '../../../config/app_config.dart';
+
 class IssueReportService {
   static final Uri _endpoint = Uri.parse(
     'https://mzvryu0bg7.execute-api.ap-southeast-2.amazonaws.com/issues',
+  );
+
+  static final Uri _fallbackEndpoint = Uri.https(
+    AppConfig.apiUrl,
+    '${AppConfig.stage}/issues',
   );
 
   Future<String> submitReport({
@@ -38,32 +45,45 @@ class IssueReportService {
       };
     }
 
+    final payload = jsonEncode({
+      'userId': userId.trim(),
+      'category': category,
+      'severity': severity,
+      'platform': platform,
+      'appVersion': appVersion,
+      'submissionId': submissionId,
+      'title': title.trim(),
+      'description': description.trim(),
+    });
+
     http.Response response;
     try {
       response = await http
           .post(
             _endpoint,
             headers: const {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'userId': userId.trim(),
-              'category': category,
-              'severity': severity,
-              'platform': platform,
-              'appVersion': appVersion,
-              'submissionId': submissionId,
-              'title': title.trim(),
-              'description': description.trim(),
-            }),
+            body: payload,
           )
           .timeout(const Duration(seconds: 15));
     } on TimeoutException {
       throw const IssueReportException(
         'The request timed out. Check your internet connection and retry.',
       );
-    } on http.ClientException {
-      throw const IssueReportException(
-        'Unable to connect. Check your internet connection.',
-      );
+    } on http.ClientException catch (firstErr) {
+      try {
+        response = await http
+            .post(
+              _fallbackEndpoint,
+              headers: const {'Content-Type': 'application/json'},
+              body: payload,
+            )
+            .timeout(const Duration(seconds: 15));
+      } on http.ClientException {
+        debugPrint('IssueReport ClientException: $firstErr');
+        throw const IssueReportException(
+          'Unable to connect to the report server (network or CORS blocked).',
+        );
+      }
     }
 
     Map<String, dynamic> result;

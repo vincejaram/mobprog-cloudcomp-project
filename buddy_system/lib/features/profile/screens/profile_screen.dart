@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/app_config.dart';
 import '../../../core/utils/validators.dart';
@@ -10,8 +11,10 @@ import '../../../core/widgets/app_branding.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/app_inputs.dart';
 import '../../../core/widgets/user_avatar.dart';
-import '../../auth/providers/auth_provider.dart';
+import '../../../models/task_model.dart';
 import '../../../models/user_model.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../tasks/services/tasks_service.dart';
 import '../providers/profile_provider.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -33,14 +36,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _selectedContentType = 'image/jpeg';
   bool _initializedFromUser = false;
   bool _removeAvatar = false;
+  bool _showLoggedTasks = true;
+  Future<List<TaskModel>>? _myTasksFuture;
 
   void _populateFields(UserModel user) {
     if (_initializedFromUser) return;
     _firstNameController.text = user.firstName;
     _lastNameController.text = user.lastName;
     _usernameController.text = user.username;
-    _bioController.text = user.bio;
+    _bioController.text = user.cleanBio;
+    _showLoggedTasks = user.effectiveShowLoggedTasks;
+    _myTasksFuture = TasksService().getTasks(userUuid: user.uuid);
     _initializedFromUser = true;
+    _loadLocalTaskVisibilityPref(user.uuid);
+  }
+
+  Future<void> _loadLocalTaskVisibilityPref(String uuid) async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getBool('show_logged_tasks_$uuid');
+    if (saved != null && mounted) {
+      setState(() => _showLoggedTasks = saved);
+    }
   }
 
   @override
@@ -136,29 +152,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (!_formKey.currentState!.validate()) return;
 
+    // ikabit ang [hide_tasks] sa bio kapag naka-off para ma-save sa DynamoDB kahit walang backend change
+    final cleanInputBio = _bioController.text
+        .replaceAll(UserModel.hideTasksMarker, '')
+        .trim();
+    final encodedBio = _showLoggedTasks
+        ? cleanInputBio
+        : (cleanInputBio.isEmpty
+            ? UserModel.hideTasksMarker
+            : '$cleanInputBio ${UserModel.hideTasksMarker}');
+
     final result = await profileProvider.saveProfile(
       currentUser: currentUser,
       username: _usernameController.text,
       firstName: _firstNameController.text,
       lastName: _lastNameController.text,
-      bio: _bioController.text,
+      bio: encodedBio,
       newAvatarImage: _removeAvatar ? null : _selectedImage,
       avatarContentType: _selectedContentType,
       removeAvatar: _removeAvatar,
     );
 
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(
+      'show_logged_tasks_${currentUser.uuid}',
+      _showLoggedTasks,
+    );
+
     if (!mounted) return;
 
     if (result.success) {
-      final updatedUser =
+      final baseUser =
           result.user ??
           currentUser.copyWith(
             username: _usernameController.text.trim(),
             firstName: _firstNameController.text.trim(),
             lastName: _lastNameController.text.trim(),
-            bio: _bioController.text.trim(),
+            bio: encodedBio,
             profilePicUrl: _removeAvatar ? '' : currentUser.profilePicUrl,
           );
+      final updatedUser = baseUser.copyWith(
+        bio: encodedBio,
+        showLoggedTasks: _showLoggedTasks,
+      );
 
       if (currentUser.profilePicUrl.trim().isNotEmpty) {
         await NetworkImage(currentUser.profilePicUrl.trim()).evict();
@@ -212,6 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final authProvider = context.watch<AuthProvider>();
     final profileProvider = context.watch<ProfileProvider>();
     final currentUser = authProvider.currentUser;
@@ -291,6 +328,118 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         textInputAction: TextInputAction.done,
                         enabled: !profileProvider.isSaving,
                       ),
+                      const SizedBox(height: AppSpacing.sm),
+                      SwitchListTile.adaptive(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          'Show Logged Tasks on Profile',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          _showLoggedTasks
+                              ? 'Other users can see your daily tasks on your profile'
+                              : 'Your daily tasks are hidden from other users',
+                        ),
+                        value: _showLoggedTasks,
+                        onChanged: profileProvider.isSaving
+                            ? null
+                            : (val) => setState(() => _showLoggedTasks = val),
+                      ),
+                      if (_showLoggedTasks) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surfaceContainerHighest
+                                .withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Profile Preview • Logged Daily Tasks',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              FutureBuilder<List<TaskModel>>(
+                                future: _myTasksFuture,
+                                builder: (context, snapshot) {
+                                  if (snapshot.connectionState ==
+                                      ConnectionState.waiting) {
+                                    return const Padding(
+                                      padding: EdgeInsets.symmetric(vertical: 8),
+                                      child: Center(
+                                        child: SizedBox(
+                                          height: 18,
+                                          width: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  final tasks = snapshot.data ?? [];
+                                  if (tasks.isEmpty) {
+                                    return Text(
+                                      'No logged tasks yet.',
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        fontStyle: FontStyle.italic,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                    );
+                                  }
+                                  return Column(
+                                    children: tasks.map((task) {
+                                      return Padding(
+                                        padding:
+                                            const EdgeInsets.only(bottom: 6),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              task.isCompleted
+                                                  ? Icons.check_circle_rounded
+                                                  : Icons
+                                                      .radio_button_unchecked_rounded,
+                                              size: 16,
+                                              color: task.isCompleted
+                                                  ? Colors.green
+                                                  : theme.colorScheme
+                                                      .onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text(
+                                                task.title,
+                                                style:
+                                                    theme.textTheme.bodySmall,
+                                              ),
+                                            ),
+                                            Text(
+                                              task.category,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                color: theme.colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }).toList(),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.lg),
                       PrimaryButton(
                         label: 'Save Changes',

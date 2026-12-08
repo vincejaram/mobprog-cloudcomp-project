@@ -12,6 +12,16 @@ import '../screens/confirm_proof_screen.dart';
 import '../screens/take_picture_screen.dart';
 
 class QuickProofHelper {
+  // check kung available/allowed yung camera sa device o browser
+  static Future<bool> _isCameraAvailable() async {
+    try {
+      var cameras = await availableCameras();
+      return cameras.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
   //seeing kung approved na ng lahat ng accepted streakmates yung task for the day
   static Future<Set<String>> _getTasksApprovedByAllStreakmates(
     String userUuid,
@@ -84,6 +94,7 @@ class QuickProofHelper {
     try {
       var apiTasks = await TasksService().getTasks(userUuid: userUuid);
       for (var t in apiTasks) {
+        if (t.isStepTask) continue;
         tasks.add(
           UserTask(
             taskId: t.taskId,
@@ -124,8 +135,11 @@ class QuickProofHelper {
     List<UserTask> tasks, {
     Set<String> approvedByAllTaskIds = const {},
   }) {
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+
     showDialog(
-      context: context,
+      context: rootContext,
+      useRootNavigator: true,
       builder: (ctx) {
         Widget content = Text('No daily tasks set yet. Add tasks first!');
         if (tasks.isNotEmpty) {
@@ -154,8 +168,8 @@ class QuickProofHelper {
                 onTap: isApprovedByAll
                     ? null
                     : () {
-                        Navigator.pop(ctx);
-                        openProofTypeDialog(context, userUuid, task);
+                        Navigator.of(ctx, rootNavigator: true).pop();
+                        openProofTypeDialog(rootContext, userUuid, task);
                       },
               );
             },
@@ -171,7 +185,7 @@ class QuickProofHelper {
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.pop(ctx);
+                Navigator.of(ctx, rootNavigator: true).pop();
               },
               child: Text('Cancel'),
             ),
@@ -181,14 +195,19 @@ class QuickProofHelper {
     );
   }
 
-  //step 2: pili ng proof option (tinanggal ang Step Counter dahil para lang sa step task)
-  static void openProofTypeDialog(
+  //step 2: pili ng proof option (naka-disable camera pag blocked sa browser/device)
+  static Future<void> openProofTypeDialog(
     BuildContext context,
     String userUuid,
     UserTask selectedTask,
-  ) {
+  ) async {
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    var canUseCamera = await _isCameraAvailable();
+    if (rootContext.mounted == false) return;
+
     showDialog(
-      context: context,
+      context: rootContext,
+      useRootNavigator: true,
       builder: (ctx) {
         return AlertDialog(
           title: Text('Choose Proof Type'),
@@ -196,21 +215,31 @@ class QuickProofHelper {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: Icon(Icons.camera_alt, color: Colors.deepOrange),
+                enabled: canUseCamera,
+                leading: Icon(
+                  canUseCamera ? Icons.camera_alt : Icons.no_photography_outlined,
+                  color: canUseCamera ? Colors.deepOrange : Colors.grey,
+                ),
                 title: Text('Camera Photo'),
-                subtitle: Text('Take a live picture now'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  pickFromCamera(context, userUuid, selectedTask);
-                },
+                subtitle: Text(
+                  canUseCamera
+                      ? 'Take a live picture now'
+                      : 'Camera blocked or unavailable',
+                ),
+                onTap: canUseCamera == false
+                    ? null
+                    : () {
+                        Navigator.of(ctx, rootNavigator: true).pop();
+                        pickFromCamera(rootContext, userUuid, selectedTask);
+                      },
               ),
               ListTile(
                 leading: Icon(Icons.photo_library, color: Colors.purple),
                 title: Text('Upload from Gallery'),
                 subtitle: Text('Pick an existing photo'),
                 onTap: () {
-                  Navigator.pop(ctx);
-                  pickFromGallery(context, userUuid, selectedTask);
+                  Navigator.of(ctx, rootNavigator: true).pop();
+                  pickFromGallery(rootContext, userUuid, selectedTask);
                 },
               ),
               ListTile(
@@ -218,9 +247,10 @@ class QuickProofHelper {
                 title: Text('In-App Focus Timer'),
                 subtitle: Text('Locked timer until finished'),
                 onTap: () {
-                  Navigator.pop(ctx);
+                  Navigator.of(ctx, rootNavigator: true).pop();
                   showDialog(
-                    context: context,
+                    context: rootContext,
+                    useRootNavigator: true,
                     barrierDismissible: false,
                     builder: (timerCtx) {
                       return PopScope(
@@ -233,7 +263,7 @@ class QuickProofHelper {
                           actions: [
                             TextButton(
                               onPressed: () {
-                                Navigator.pop(timerCtx);
+                                Navigator.of(timerCtx, rootNavigator: true).pop();
                               },
                               child: Text('Close Placeholder'),
                             ),
@@ -249,7 +279,7 @@ class QuickProofHelper {
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.pop(ctx);
+                Navigator.of(ctx, rootNavigator: true).pop();
               },
               child: Text('Cancel'),
             ),
@@ -259,7 +289,7 @@ class QuickProofHelper {
     );
   }
 
-  //gamitin yung existing TakePictureScreen -> ConfirmProofScreen flow
+  //para gamitin yung existing TakePictureScreen -> ConfirmProofScreen flow
   static void pickFromCamera(
     BuildContext context,
     String userUuid,
@@ -277,19 +307,33 @@ class QuickProofHelper {
       }
 
       if (context.mounted == false) return;
-      var resultPath = await Navigator.of(context).push<String>(
+      var result = await Navigator.of(context, rootNavigator: true).push<dynamic>(
         MaterialPageRoute(
           builder: (context) => TakePictureScreen(camera: cameras.first),
         ),
       );
 
-      if (resultPath != null && context.mounted){
+      if (result == null || context.mounted == false) return;
+
+      final defaultCaption = 'Here is my proof for ${selectedTask.title}';
+      if (result is ConfirmProofResult) {
         openMultiBuddyDialog(
           context: context,
           userUuid: userUuid,
           selectedTask: selectedTask,
-          imagePath: resultPath,
-          customProofText: 'Here is my proof for ${selectedTask.title}',
+          imagePath: result.imagePath,
+          preselectedBuddyUuids: result.selectedBuddyUuids,
+          customProofText: result.caption.isNotEmpty
+              ? result.caption
+              : defaultCaption,
+        );
+      } else if (result is String) {
+        openMultiBuddyDialog(
+          context: context,
+          userUuid: userUuid,
+          selectedTask: selectedTask,
+          imagePath: result,
+          customProofText: defaultCaption,
         );
       }
     } catch (e) {
@@ -309,7 +353,10 @@ class QuickProofHelper {
   ) async {
     try {
       var picker = ImagePicker();
-      var picked = await picker.pickImage(source: ImageSource.gallery);
+      var picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        requestFullMetadata: false,
+      );
       if (picked == null || context.mounted == false) return;
 
       // diretso sa confirmproofscreen na may editable caption bago i-send
@@ -325,7 +372,7 @@ class QuickProofHelper {
           )
           .toList();
 
-      var confirmed = await Navigator.of(context).push<dynamic>(
+      var confirmed = await Navigator.of(context, rootNavigator: true).push<dynamic>(
         MaterialPageRoute(
           builder: (context) => ConfirmProofScreen(
             imagePath: picked.path,
@@ -376,6 +423,8 @@ class QuickProofHelper {
     List<String>? preselectedBuddyUuids,
     String? customProofText,
   }) {
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
+    final rootContext = rootNavigator.context;
     var friends = context.read<FriendsProvider>().acceptedFriends;
     //list ng selected buddy uuids
     List<String> selectedUuids = [];
@@ -392,11 +441,12 @@ class QuickProofHelper {
     bool isSending = false;
 
     showDialog(
-      context: context,
+      context: rootContext,
+      useRootNavigator: true,
       barrierDismissible: false,
       builder: (ctx) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (dialogContext, setDialogState) {
             bool allChecked = false;
             if (friends.isNotEmpty && selectedUuids.length == friends.length){
               allChecked = true;
@@ -433,7 +483,7 @@ class QuickProofHelper {
                   Divider(),
                   ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxHeight: (MediaQuery.sizeOf(context).height)*0.25,
+                      maxHeight: (MediaQuery.sizeOf(dialogContext).height)*0.25,
                     ),
                     child: ListView.builder(
                       shrinkWrap: true,
@@ -477,7 +527,7 @@ class QuickProofHelper {
                       'Task: ${selectedTask.title}',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
-                    SizedBox(height: (MediaQuery.sizeOf(context).height)*0.01),
+                    SizedBox(height: (MediaQuery.sizeOf(dialogContext).height)*0.01),
                     friendsArea,
                   ],
                 ),
@@ -487,7 +537,7 @@ class QuickProofHelper {
                   onPressed: isSending
                       ? null
                       : () {
-                          Navigator.pop(ctx);
+                          Navigator.of(ctx, rootNavigator: true).pop();
                         },
                   child: Text('Cancel'),
                 ),
@@ -500,7 +550,7 @@ class QuickProofHelper {
                       ? null
                       : () async {
                           if (selectedUuids.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(
                                 content: Text('Pick at least 1 buddy to send your proof!'),
                               ),
@@ -542,24 +592,26 @@ class QuickProofHelper {
                               );
                             }
 
-                            if (ctx.mounted) {
-                              Navigator.pop(ctx);
+                            final messenger = ScaffoldMessenger.of(ctx);
+                            final dialogNav =
+                                Navigator.of(ctx, rootNavigator: true);
+
+                            if (dialogNav.canPop()) {
+                              dialogNav.pop();
                             }
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Proof sent to ${selectedUuids.length} buddy(s)!',
-                                  ),
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Proof sent to ${selectedUuids.length} buddy(s)!',
                                 ),
-                              );
-                            }
+                              ),
+                            );
                           } catch (e) {
-                            setDialogState(() {
-                              isSending = false;
-                            });
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                isSending = false;
+                              });
+                              ScaffoldMessenger.of(ctx).showSnackBar(
                                 SnackBar(
                                   content: Text(e.toString().replaceFirst('Exception: ', '')),
                                 ),

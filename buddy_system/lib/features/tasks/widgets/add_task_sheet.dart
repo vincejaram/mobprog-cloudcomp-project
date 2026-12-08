@@ -33,6 +33,15 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     return RegExp(r'\b(step|steps|walk|walking|pedometer)\b').hasMatch(normalized);
   }
 
+  String _resolvePhysicalActivityCategory(List<String> categories) {
+    for (final cat in categories) {
+      if (cat.toLowerCase() == 'physical activity') {
+        return cat;
+      }
+    }
+    return 'Physical Activity';
+  }
+
   DateTime get _todayEndCutoff {
     final now = WorldTimeService.currentManilaTime;
     return DateTime(now.year, now.month, now.day, 23, 59, 0);
@@ -69,9 +78,13 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
 
     String finalDescription = _descriptionController.text.trim();
     int? parsedSteps;
+    //for 'Physical Activity' category kapag step task ise-save
+    String effectiveCategory = _selectedCategory;
 
     //naka-enable/valid muna title bago mag-attach ng [steps:n]
     if (_enableStepCounter && _titleMentionsStepCounter) {
+      effectiveCategory =
+          _resolvePhysicalActivityCategory(tasksProvider.categories);
       parsedSteps = int.tryParse(_stepGoalController.text.trim());
       if (parsedSteps != null && parsedSteps > 0) {
         finalDescription = finalDescription.isEmpty
@@ -84,7 +97,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       userUuid: widget.userUuid,
       title: _titleController.text,
       description: finalDescription,
-      category: _selectedCategory,
+      category: effectiveCategory,
       dueDate: _todayEndCutoff,
     );
 
@@ -110,6 +123,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     final tasksProvider = context.watch<TasksProvider>();
     // pwede lang i-toggle step counter may step/walk na nakalagay sa title
     final canTrackSteps = _titleMentionsStepCounter;
+    final isStepLocked = canTrackSteps && _enableStepCounter;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -167,9 +181,12 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
+                key: ValueKey(_selectedCategory),
                 initialValue: _selectedCategory,
                 decoration: InputDecoration(
-                  labelText: 'Category',
+                  labelText: isStepLocked
+                      ? 'Category (Auto-set for Step Task)'
+                      : 'Category',
                   prefixIcon: const Icon(Icons.category_outlined, size: 20),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(AppSpacing.radius),
@@ -183,7 +200,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                       ),
                     )
                     .toList(),
-                onChanged: tasksProvider.isSaving
+                onChanged: (tasksProvider.isSaving || isStepLocked)
                     ? null
                     : (val) {
                         if (val != null) {
@@ -209,7 +226,15 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 value: canTrackSteps && _enableStepCounter,
                 onChanged: (!tasksProvider.isSaving && canTrackSteps)
                     ? (val) {
-                        setState(() => _enableStepCounter = val);
+                        setState(() {
+                          _enableStepCounter = val;
+                          //automatic physical activity pag naka-on step counter
+                          if (val) {
+                            _selectedCategory = _resolvePhysicalActivityCategory(
+                              tasksProvider.categories,
+                            );
+                          }
+                        });
                       }
                     : null,
               ),

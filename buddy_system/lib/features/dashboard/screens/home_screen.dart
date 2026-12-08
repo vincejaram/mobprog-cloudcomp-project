@@ -19,6 +19,7 @@ import '../../profile/screens/profile_screen.dart';
 import '../../reporting/screens/issue_report_screen.dart';
 import '../../tasks/screens/task_screen.dart';
 import '../../tasks/services/tasks_service.dart';
+import '../../settings/screens/settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -71,7 +72,11 @@ class _HomeScreenState extends State<HomeScreen> {
       // chine-check sa messages accepted streakmates kung approved na kahit isang task for the day
       final streakService = StreakProofService();
       final now = WorldTimeService.currentManilaTime;
-      final taskIds = tasks.map((t) => t.taskId).toSet();
+      //to check na non-step tasks lang sa send to all
+      final taskIds = tasks
+          .where((t) => !t.isStepTask)
+          .map((t) => t.taskId)
+          .toSet();
       var anyTaskApprovedByAll = false;
 
       for (final taskId in taskIds) {
@@ -128,33 +133,35 @@ class _HomeScreenState extends State<HomeScreen> {
     await context.read<AuthProvider>().logout();
   }
 
-  //for opening StreakChatListScreen gamit available camera sa device
+  //for opening StreakChatListScreen kahit walang camera o naka-block ang camera permission
   Future<void> openStreakChats() async {
     //para pigilan sabay-sabay na pag-push ng chat list screen
     if (_isOpeningChats) return;
     _isOpeningChats = true;
 
     try {
-      var cameras = await availableCameras();
-      if (mounted == false) return;
-
-      if (cameras.isEmpty) {
-        AppSnackBar.showError(context, 'No camera found on this device.');
-        return;
+      CameraDescription? firstCamera;
+      try {
+        var cameras = await availableCameras();
+        if (cameras.isNotEmpty) {
+          firstCamera = cameras.first;
+        }
+      } catch (e) {
+        // huwag i-block ang pagbukas ng chat list kahit denied ang camera permission
+        debugPrint('Camera unavailable for chats: $e');
       }
+
+      if (mounted == false) return;
 
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => StreakChatListScreen(camera: cameras.first),
+          builder: (context) => StreakChatListScreen(camera: firstCamera),
         ),
       );
       if (mounted) {
         await _syncHomeStatus();
       }
-    } catch (e) {
-      if (mounted == false) return;
-      AppSnackBar.showError(context, 'Could not open camera for chats: $e');
     } finally {
       _isOpeningChats = false;
     }
@@ -197,11 +204,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String getGreeting() {
     var hour = WorldTimeService.currentManilaTime.hour;
     if (hour < 12) {
-      return 'Good morning';
+      return 'Good morning!';
     } else if (hour < 18) {
-      return 'Good afternoon';
+      return 'Good afternoon!';
     }
-    return 'Good evening';
+    return 'Good evening!';
   }
 
   //reusable helper para sa action cards sa home screen
@@ -331,6 +338,19 @@ class _HomeScreenState extends State<HomeScreen> {
               seed: user?.uuid ?? 'buddy',
               radius: 16,
             ),
+          ),
+          //binalik lang quick settings icon sa appbar
+          IconButton(
+            tooltip: 'Settings',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const SettingsScreen(),
+                ),
+              );
+            },
+            icon: Icon(Icons.settings_rounded),
           ),
           IconButton(
             tooltip: 'Logout',

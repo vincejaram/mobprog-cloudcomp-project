@@ -88,9 +88,18 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
       restoreIconColor = Colors.teal;
     }
 
+    //disable streak freeze pag hindi pa active ang streak (wala pang 3 days) o ubos na freeze ofc
+    final bool canFreeze = isUnlocked && freezeBalance > 0;
+    final String freezeTooltip = !isUnlocked
+        ? 'Streak Freeze (unlocks once your 3-day streak is active)'
+        : freezeBalance <= 0
+            ? 'No Streak Freezes left'
+            : 'Streak Freeze ($freezeBalance left)';
+    final Color freezeIconColor = canFreeze ? Colors.lightBlue : Colors.grey;
+
     //disable muna freeze/restore buttons habang nag-loload pa api call
     VoidCallback? activeFreezeCallback;
-    if (isStreakActionLoading == false) {
+    if (isStreakActionLoading == false && canFreeze) {
       activeFreezeCallback = onFreezePressed;
     }
 
@@ -147,11 +156,11 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: 'Streak Freeze ($freezeBalance left)',
+          tooltip: freezeTooltip,
           onPressed: activeFreezeCallback,
           icon: Badge(
             label: Text('$freezeBalance'),
-            child: Icon(Icons.ac_unit, size: 19, color: Colors.lightBlue),
+            child: Icon(Icons.ac_unit, size: 19, color: freezeIconColor),
           ),
         ),
         IconButton(
