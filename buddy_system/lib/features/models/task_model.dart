@@ -51,12 +51,13 @@ class TaskModel {
       parsedCompleted = rawCompleted.toString().toLowerCase() == 'true';
     }
 
-    final parsedDue = DateTime.tryParse(json['dueDate']?.toString() ?? '') ??
+    final parsedDue =
+        DateTime.tryParse(json['dueDate']?.toString() ?? '') ??
         DateTime.now().add(const Duration(hours: 6));
 
     return TaskModel(
       taskId: json['taskId']?.toString() ?? '',
-      userUuid: json['userUuid']?.toString() ?? '',
+      userUuid: json['uuid']?.toString() ?? '',
       title: json['title']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       category: json['category']?.toString() ?? 'Others',
@@ -69,7 +70,7 @@ class TaskModel {
   Map<String, dynamic> toJson() {
     return {
       'taskId': taskId,
-      'userUuid': userUuid,
+      'uuid': userUuid,
       'title': title,
       'description': description,
       'category': category,
