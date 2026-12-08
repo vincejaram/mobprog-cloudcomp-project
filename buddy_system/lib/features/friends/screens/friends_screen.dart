@@ -255,6 +255,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             child: ListTile(
               leading: UserAvatar(
                 imageUrl: candidate.profilePicUrl,
+                seed: candidate.uuid,
               ),
               title: Text(candidate.username),
               subtitle: Text(candidate.fullName),
@@ -309,7 +310,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
             child: Card(
               margin: EdgeInsets.zero,
               child: ListTile(
-                leading: UserAvatar(imageUrl: friend.profilePicUrl),
+                leading: UserAvatar(
+                  imageUrl: friend.profilePicUrl,
+                  seed: friend.friendUuid,
+                ),
                 title: Text(name),
                 subtitle: Row(
                   children: [
@@ -372,6 +376,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       children: [
                         UserAvatar(
                           imageUrl: request.profilePicUrl,
+                          seed: request.friendUuid,
                           fallbackIcon: Icons.person_add_alt_1_rounded,
                         ),
                         const SizedBox(width: 12),
@@ -458,6 +463,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
               child: ListTile(
                 leading: UserAvatar(
                   imageUrl: sent.profilePicUrl,
+                  seed: sent.friendUuid,
                   fallbackIcon: Icons.hourglass_top_rounded,
                 ),
                 title: Text(name),
