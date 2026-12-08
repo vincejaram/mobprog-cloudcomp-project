@@ -108,6 +108,7 @@ class ApiProfileService {
     required String lastName,
     String? bio,
     String? profilePicUrl,
+    bool? showLoggedTasks,
   }) async {
     try {
       final uri = Uri.https(
@@ -127,6 +128,9 @@ class ApiProfileService {
       }
       if (profilePicUrl != null) {
         payload['profilePicUrl'] = profilePicUrl;
+      }
+      if (showLoggedTasks != null) {
+        payload['showLoggedTasks'] = showLoggedTasks;
       }
 
       final response = await http.post(

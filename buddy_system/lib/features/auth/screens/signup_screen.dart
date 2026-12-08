@@ -90,7 +90,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
                       tooltip: 'Theme Settings',
                       onPressed: () {
                         Navigator.of(context)
-                            .pushNamed(AppRoutes.themeSettings);
+                            .pushNamed(AppRoutes.settings);
                       },
                       icon: Icon(
                         isDark

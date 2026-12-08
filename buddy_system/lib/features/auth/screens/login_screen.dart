@@ -108,7 +108,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       tooltip: 'Theme Settings',
                       onPressed: () {
                         Navigator.of(context)
-                            .pushNamed(AppRoutes.themeSettings);
+                            .pushNamed(AppRoutes.settings);
                       },
                       icon: Icon(
                         isDark

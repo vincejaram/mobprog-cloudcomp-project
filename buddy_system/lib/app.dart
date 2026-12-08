@@ -9,7 +9,7 @@ import 'package:buddy_system/features/friends/screens/friends_screen.dart';
 import 'package:buddy_system/features/reporting/screens/issue_report_screen.dart';
 import 'package:buddy_system/features/notifications/screens/notifications_screen.dart';
 import 'package:buddy_system/features/profile/screens/profile_screen.dart';
-import 'package:buddy_system/features/settings/screens/theme_settings_screen.dart';
+import 'package:buddy_system/features/settings/screens/settings_screen.dart';
 import 'package:buddy_system/features/tasks/screens/task_screen.dart';
 import 'package:camera/camera.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -127,7 +127,7 @@ class _BuddySystemAppState extends State<BuddySystemApp> {
         AppRoutes.home: (_) => const HomeScreen(),
         AppRoutes.profile: (_) => const ProfileScreen(),
         AppRoutes.friends: (_) => const FriendsScreen(),
-        AppRoutes.themeSettings: (_) => const ThemeSettingsScreen(),
+        AppRoutes.settings: (_) => const SettingsScreen(),
         AppRoutes.streakChats: (_) {
           if (widget.camera == null) {
             return const Scaffold(

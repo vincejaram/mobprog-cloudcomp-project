@@ -239,12 +239,11 @@ class NotificationProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
 
     if (enabled) {
-      final token = await FcmService.instance.requestPermissionAndGetToken();
-      if (token == null) {
-        _alertsEnabled = false;
-        notifyListeners();
-        return false;
-      }
+      //enable pa rin local/polling alerts kahit walang FCM token since nagiging error sa web nung early testing
+      await FcmService.instance
+          .requestPermissionAndGetToken()
+          .catchError((_) => null);
+      await _localNotifications.requestPermissions();
 
       _alertsEnabled = true;
       await prefs.setBool(_alertsEnabledPrefKey, true);

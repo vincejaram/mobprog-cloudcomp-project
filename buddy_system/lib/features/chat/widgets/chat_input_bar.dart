@@ -1,3 +1,4 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import '../../../models/chat.dart';
 
@@ -42,8 +43,21 @@ class _ChatInputBarState extends State<ChatInputBar> {
     }
   }
 
-  //popup para pumili ng proof method (tinanggal ang Step Counter dahil para lang sa step task)
-  void openProofMethodDialog(UserTask selectedTask) {
+  // check kung available/allowed yung camera sa device o browser
+  Future<bool> _isCameraAvailable() async {
+    try {
+      var cameras = await availableCameras();
+      return cameras.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  //popup para pumili ng proof method (naka-disable camera pag blocked sa browser/device)
+  Future<void> openProofMethodDialog(UserTask selectedTask) async {
+    var canUseCamera = await _isCameraAvailable();
+    if (mounted == false) return;
+
     showDialog(
       context: context,
       builder: (ctx) {
@@ -52,15 +66,25 @@ class _ChatInputBarState extends State<ChatInputBar> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              //option 1: camera photo proof
+              //option 1: camera photo proof (disabled pag blocked o walang camera)
               ListTile(
-                leading: Icon(Icons.camera_alt, color: Colors.deepOrange),
+                enabled: canUseCamera,
+                leading: Icon(
+                  canUseCamera ? Icons.camera_alt : Icons.no_photography_outlined,
+                  color: canUseCamera ? Colors.deepOrange : Colors.grey,
+                ),
                 title: Text('Camera Photo'),
-                subtitle: Text('Take a picture as proof'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  widget.onCameraProofTap(selectedTask);
-                },
+                subtitle: Text(
+                  canUseCamera
+                      ? 'Take a picture as proof'
+                      : 'Camera blocked or unavailable',
+                ),
+                onTap: canUseCamera == false
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        widget.onCameraProofTap(selectedTask);
+                      },
               ),
               //option 2: gallery upload proof
               ListTile(
