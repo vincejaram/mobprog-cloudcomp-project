@@ -3,9 +3,13 @@
 #
 
 list(APPEND FLUTTER_PLUGIN_LIST
+<<<<<<< HEAD
+  permission_handler_windows
+=======
   connectivity_plus
   file_selector_windows
   firebase_core
+>>>>>>> 0aad630d632cb29604f3ad20fe97a1dbe6586f7b
 )
 
 list(APPEND FLUTTER_FFI_PLUGIN_LIST

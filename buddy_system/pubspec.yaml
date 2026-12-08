@@ -1,6 +1,12 @@
 name: buddy_system
 description: "BuddySystem: Accountability Buddy Streak Tracker"
+<<<<<<< HEAD
+# The following line prevents the package from being accidentally published to
+# pub.dev using `flutter pub publish`. This is preferred for private packages.
+publish_to: "none" # Remove this line if you wish to publish to pub.dev
+=======
 publish_to: 'none'
+>>>>>>> 0aad630d632cb29604f3ad20fe97a1dbe6586f7b
 
 version: 1.0.0+1
 
@@ -24,11 +30,16 @@ dependencies:
 
   # Issue Reporting
   http: ^1.6.0
+<<<<<<< HEAD
+  pedometer: ^4.2.0
+  permission_handler: ^13.1.1
+=======
   uuid: ^4.6.0
   package_info_plus: ^10.2.2
   timezone: ^0.11.2
   firebase_core: ^5.2.0
   firebase_messaging: ^17.1.0
+>>>>>>> 0aad630d632cb29604f3ad20fe97a1dbe6586f7b
 
   # Notifications
   flutter_local_notifications: ^23.0.4
@@ -40,6 +51,12 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
+<<<<<<< HEAD
+  # The following line ensures that the Material Icons font is
+  # included with your application, so that you can use the icons in
+  # the material Icons class.
+=======
+>>>>>>> 0aad630d632cb29604f3ad20fe97a1dbe6586f7b
   uses-material-design: true
 
   assets:
