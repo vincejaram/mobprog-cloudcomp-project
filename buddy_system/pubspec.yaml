@@ -2,7 +2,7 @@ name: buddy_system
 description: "BuddySystem: Accountability Buddy Streak Tracker"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none'
+publish_to: "none"
 
 version: 1.0.0+1
 

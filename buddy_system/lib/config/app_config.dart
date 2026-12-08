@@ -5,7 +5,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 class AppConfig {
   AppConfig._();
 
-  static const String apiUrl = 'n2ifyru5ti.execute-api.ap-southeast-2.amazonaws.com';
+  static const String apiUrl =
+      'n2ifyru5ti.execute-api.ap-southeast-2.amazonaws.com';
   static const String stage = '/dev';
   static const String baseUrl = 'https://$apiUrl$stage';
 }
@@ -23,6 +24,8 @@ class AppRoutes {
   static const String streakChats = '/streak-chats';
   static const String issueReport = '/issue-report';
   static const String notifications = '/notifications';
+
+  static get tasks => null;
 }
 
 class AppColors {
