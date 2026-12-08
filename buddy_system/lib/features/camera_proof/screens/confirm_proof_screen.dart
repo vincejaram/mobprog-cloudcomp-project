@@ -4,10 +4,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
 
+// class for list ng pwede pag-sendan ng proof
+class ProofBuddyOption {
+  final String buddyUuid;
+  final String buddyName;
+  final bool alreadyApprovedToday;
+
+  ProofBuddyOption({
+    required this.buddyUuid,
+    required this.buddyName,
+    this.alreadyApprovedToday = false,
+  });
+}
+
+//result returned pag may nag-select multiple buddies
+class ConfirmProofResult {
+  final String imagePath;
+  final List<String> selectedBuddyUuids;
+
+  ConfirmProofResult({
+    required this.imagePath,
+    required this.selectedBuddyUuids,
+  });
+}
+
 class ConfirmProofScreen extends StatefulWidget {
   final String imagePath;
+  final List<ProofBuddyOption> buddyOptions;
+  final String? currentBuddyUuid;
 
-  const ConfirmProofScreen({super.key, required this.imagePath});
+  const ConfirmProofScreen({
+    super.key,
+    required this.imagePath,
+    this.buddyOptions = const [],
+    this.currentBuddyUuid,
+  });
 
   @override
   State<ConfirmProofScreen> createState() => _ConfirmProofScreenState();
@@ -19,9 +50,15 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
   String? compressedPath;
   var sizeInfo = '';
 
+  //list ng selected buddy uuids (default kasama current chat buddy)
+  List<String> selectedBuddyIds = [];
+
   @override
   void initState() {
     super.initState();
+    if (widget.currentBuddyUuid != null && widget.currentBuddyUuid!.isNotEmpty) {
+      selectedBuddyIds.add(widget.currentBuddyUuid!);
+    }
     compressImage();
   }
 
@@ -32,7 +69,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
     });
 
     //pag sa web/chrome nag-test, skip compress na kasi blob url lang gamit. test lang naman i2
-    if (kIsWeb == true){
+    if (kIsWeb == true) {
       setState(() {
         compressedPath = widget.imagePath;
         sizeInfo = 'Web Preview Mode';
@@ -46,7 +83,8 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
       int originalBytes = await originalFile.length();
 
       var tempDir = await getTemporaryDirectory();
-      var targetPath = '${tempDir.path}/proof_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      var targetPath =
+          '${tempDir.path}/proof_${DateTime.now().millisecondsSinceEpoch}.jpg';
 
       //baba quality to 50 para mabilis ma-send sa aws
       XFile? result = await FlutterImageCompress.compressAndGetFile(
@@ -64,7 +102,8 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
 
         setState(() {
           compressedPath = result.path;
-          sizeInfo = 'Original: ${oldKb.toStringAsFixed(1)} KB  ->  Compressed: ${newKb.toStringAsFixed(1)} KB';
+          sizeInfo =
+              'Original: ${oldKb.toStringAsFixed(1)} KB  ->  Compressed: ${newKb.toStringAsFixed(1)} KB';
           isCompressing = false;
         });
       }
@@ -84,8 +123,18 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
 
   //balik chat screen w/ final path pag tapos na mag-compress
   void sendProofToChat(String pathToSend) {
-    if (isCompressing == false){
-      Navigator.of(context).pop(pathToSend);
+    if (isCompressing == false) {
+      //pag walang pinasang buddyOptions, balik string pa rin para compatible sa lumang callers
+      if (widget.buddyOptions.isEmpty) {
+        Navigator.of(context).pop(pathToSend);
+      } else {
+        Navigator.of(context).pop(
+          ConfirmProofResult(
+            imagePath: pathToSend,
+            selectedBuddyUuids: selectedBuddyIds,
+          ),
+        );
+      }
     }
   }
 
@@ -101,7 +150,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
     Widget imageArea;
     if (isCompressing == true) {
       imageArea = Center(child: CircularProgressIndicator());
-    } else if (kIsWeb == true){
+    } else if (kIsWeb == true) {
       imageArea = Center(child: Image.network(finalPath));
     } else {
       imageArea = Center(child: Image.file(File(finalPath)));
@@ -110,12 +159,75 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
     Widget sizeTextWidget = SizedBox.shrink();
     if (sizeInfo.isNotEmpty) {
       sizeTextWidget = Padding(
-        padding: EdgeInsets.all((MediaQuery.sizeOf(context).width)*0.02),
+        padding: EdgeInsets.all((MediaQuery.sizeOf(context).width) * 0.02),
         child: Text(
           sizeInfo,
           style: TextStyle(fontSize: 12, color: Colors.grey),
         ),
       );
+    }
+
+    //NEW COMMENT multi-buddy selector chips pag may ibang friends sa list
+    Widget buddySelectorWidget = SizedBox.shrink();
+    if (widget.buddyOptions.length > 1) {
+      buddySelectorWidget = Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: (MediaQuery.sizeOf(context).width) * 0.04,
+          vertical: 6,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Send proof to (${selectedBuddyIds.length} selected):',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: widget.buddyOptions.map((buddy) {
+                bool isCurrentChat = buddy.buddyUuid == widget.currentBuddyUuid;
+                bool isSelected = selectedBuddyIds.contains(buddy.buddyUuid);
+
+                var chipLabel = buddy.buddyName;
+                if (isCurrentChat) {
+                  chipLabel = '${buddy.buddyName} (Current)';
+                } else if (buddy.alreadyApprovedToday) {
+                  chipLabel = '${buddy.buddyName} (Approved)';
+                }
+
+                //NEW COMMENT disable chip pag current chat o pag approved na today yung task sa buddy na yun
+                bool canToggle = true;
+                if (isCurrentChat || buddy.alreadyApprovedToday) {
+                  canToggle = false;
+                }
+
+                return FilterChip(
+                  label: Text(chipLabel),
+                  selected: isSelected,
+                  onSelected: canToggle
+                      ? (checked) {
+                          setState(() {
+                            if (checked) {
+                              selectedBuddyIds.add(buddy.buddyUuid);
+                            } else {
+                              selectedBuddyIds.remove(buddy.buddyUuid);
+                            }
+                          });
+                        }
+                      : null,
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      );
+    }
+
+    var sendButtonLabel = 'Send to Chat';
+    if (selectedBuddyIds.length > 1) {
+      sendButtonLabel = 'Send to ${selectedBuddyIds.length} Chats';
     }
 
     return Scaffold(
@@ -126,8 +238,9 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
             child: imageArea,
           ),
           sizeTextWidget,
+          buddySelectorWidget,
           Padding(
-            padding: EdgeInsets.all((MediaQuery.sizeOf(context).width)*0.04),
+            padding: EdgeInsets.all((MediaQuery.sizeOf(context).width) * 0.04),
             child: Row(
               children: [
                 //nag-fi-freeze dati kasi double.infinity yung width sa theme so expanded + minimumSize 0 na lang
@@ -142,7 +255,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
                     child: Text('Retake'),
                   ),
                 ),
-                SizedBox(width: (MediaQuery.sizeOf(context).width)*0.03),
+                SizedBox(width: (MediaQuery.sizeOf(context).width) * 0.03),
                 Expanded(
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
@@ -153,7 +266,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
                       sendProofToChat(finalPath);
                     },
                     child: Text(
-                      'Send to Chat',
+                      sendButtonLabel,
                       style: TextStyle(color: Colors.white),
                     ),
                   ),

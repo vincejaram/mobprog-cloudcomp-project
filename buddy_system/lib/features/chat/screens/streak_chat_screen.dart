@@ -7,6 +7,8 @@ import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../camera_proof/screens/confirm_proof_screen.dart';
 import '../../camera_proof/screens/take_picture_screen.dart';
+import '../../friends/providers/friends_provider.dart';
+import '../../tasks/services/api_tasks_service.dart';
 import '../services/streak_proof_service.dart';
 import '../widgets/chat_input_bar.dart';
 import '../widgets/proof_message_bubble.dart';
@@ -73,7 +75,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
   //background reload lang para di lumabas yung loading circle every 4 secs
   void refreshChatSilently() async {
     var uuid = context.read<AuthProvider>().currentUser?.uuid;
-    if (uuid == null || uuid.isEmpty){
+    if (uuid == null || uuid.isEmpty) {
       return;
     }
 
@@ -99,7 +101,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       });
 
       //scroll pababa lang pag may nadagdag na bagong message
-      if (fetchedMessages.length > oldCount){
+      if (fetchedMessages.length > oldCount) {
         scrollToBottom();
       }
     } catch (e) {
@@ -110,13 +112,47 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
   //load streak data tas chat history pag bukas ng room
   void loadInitialData() async {
     var uuid = context.read<AuthProvider>().currentUser?.uuid;
-    if (uuid == null || uuid.isEmpty){
+    if (uuid == null || uuid.isEmpty) {
       return;
     }
 
     setState(() {
       _isLoadingMessages = true;
     });
+
+    //NEW COMMENT load real tasks ng user from aws para shared sa lahat ng chats (yung active today lang)
+    try {
+      var apiTasks = await ApiTasksService().getTasks(userUuid: uuid);
+      var todayEnd = DateTime(
+        DateTime.now().year,
+        DateTime.now().month,
+        DateTime.now().day,
+        23,
+        59,
+        59,
+      );
+      List<UserTask> activeToday = [];
+      for (var t in apiTasks) {
+        //NEW COMMENT pag bukas pa start/due date ng task, wag muna isama today para safe yung current streak
+        if (t.dueDate.isBefore(todayEnd) || t.dueDate.isAtSameMomentAs(todayEnd)) {
+          activeToday.add(
+            UserTask(
+              taskId: t.taskId,
+              title: t.title,
+              category: t.category,
+              isCompletedToday: t.isCompleted,
+            ),
+          );
+        }
+      }
+      if (mounted && activeToday.isNotEmpty) {
+        setState(() {
+          myDailyTasks = activeToday;
+        });
+      }
+    } catch (e) {
+      debugPrint('Using fallback tasks: $e');
+    }
 
     try {
       var fetchedStreak = await streakProofService.fetchStreak(
@@ -194,7 +230,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       //change tempMsg to actual from db
       setState(() {
         for (int i = 0; i < widget.chatRoom.messages.length; i++) {
-          if (widget.chatRoom.messages[i] == tempMsg){
+          if (widget.chatRoom.messages[i] == tempMsg) {
             widget.chatRoom.messages[i] = savedMsg;
             break;
           }
@@ -205,8 +241,81 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
+  //NEW COMMENT check kung approved na today yung specific task sa list ng messages
+  bool isTaskAlreadyApprovedToday(List<ChatMessage> messages, String taskId) {
+    var now = DateTime.now();
+    for (var m in messages) {
+      bool isMine = m.senderId == currentUserUuid ||
+          m.senderId == DummyChatData.currentUserId;
+      bool isSameDay = m.timestamp.year == now.year &&
+          m.timestamp.month == now.month &&
+          m.timestamp.day == now.day;
+      if (isMine &&
+          isSameDay &&
+          m.taskId == taskId &&
+          m.proofStatus == ProofStatus.approved) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  //NEW COMMENT helper para kunin list ng accepted buddies na pwede ring pag-sendan ng same proof (naka-disable pag approved na nila today)
+  Future<List<ProofBuddyOption>> buildBuddyOptions(String taskId) async {
+    List<ProofBuddyOption> options = [
+      ProofBuddyOption(
+        buddyUuid: widget.chatRoom.buddyUuid,
+        buddyName: widget.chatRoom.buddyName,
+        alreadyApprovedToday: isTaskAlreadyApprovedToday(
+          widget.chatRoom.messages,
+          taskId,
+        ),
+      ),
+    ];
+
+    try {
+      var friends = context.read<FriendsProvider>().acceptedFriends;
+      for (var f in friends) {
+        if (f.friendUuid != widget.chatRoom.buddyUuid) {
+          bool approvedInOtherChat = false;
+          try {
+            var otherMsgs = await streakProofService.fetchStreakMessages(
+              userUuid: currentUserUuid,
+              buddyUuid: f.friendUuid,
+              limit: 25,
+            );
+            approvedInOtherChat = isTaskAlreadyApprovedToday(otherMsgs, taskId);
+          } catch (_) {
+            //NEW COMMENT ignore kung di ma-fetch yung ibang chat
+          }
+
+          options.add(
+            ProofBuddyOption(
+              buddyUuid: f.friendUuid,
+              buddyName: f.friendUsername,
+              alreadyApprovedToday: approvedInOtherChat,
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      //NEW COMMENT ignore pag wala pang loaded friends sa provider
+    }
+    return options;
+  }
+
   //open camera para mag-pic ng proof tas upload sa s3 at chat
   void takeProofPicture(UserTask selectedTask) async {
+    //NEW COMMENT wag na payagan mag-send ulit pag approved na ni buddy today yung task na to
+    if (isTaskAlreadyApprovedToday(widget.chatRoom.messages, selectedTask.taskId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${widget.chatRoom.buddyName} already approved "${selectedTask.title}" today!'),
+        ),
+      );
+      return;
+    }
+
     var resultPath = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (context) => TakePictureScreen(camera: widget.camera),
@@ -219,19 +328,45 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   //pili ng existing photo sa gallery tas pasa sa ConfirmProofScreen para ma-compress bago i-send
   void pickGalleryProof(UserTask selectedTask) async {
+    //NEW COMMENT wag na payagan mag-send ulit pag approved na ni buddy today yung task na to
+    if (isTaskAlreadyApprovedToday(widget.chatRoom.messages, selectedTask.taskId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${widget.chatRoom.buddyName} already approved "${selectedTask.title}" today!'),
+        ),
+      );
+      return;
+    }
+
     try {
       var picker = ImagePicker();
       var picked = await picker.pickImage(source: ImageSource.gallery);
       if (picked == null || mounted == false) return;
 
-      var confirmedPath = await Navigator.of(context).push<String>(
+      var options = await buildBuddyOptions(selectedTask.taskId);
+      if (mounted == false) return;
+
+      var result = await Navigator.of(context).push<dynamic>(
         MaterialPageRoute(
-          builder: (context) => ConfirmProofScreen(imagePath: picked.path),
+          builder: (context) => ConfirmProofScreen(
+            imagePath: picked.path,
+            buddyOptions: options,
+            currentBuddyUuid: widget.chatRoom.buddyUuid,
+          ),
         ),
       );
 
-      if (confirmedPath == null || mounted == false) return;
-      await uploadAndSendImageProof(selectedTask, confirmedPath);
+      if (result == null || mounted == false) return;
+
+      if (result is ConfirmProofResult) {
+        await uploadAndSendImageProof(
+          selectedTask,
+          result.imagePath,
+          targetBuddyUuids: result.selectedBuddyUuids,
+        );
+      } else if (result is String) {
+        await uploadAndSendImageProof(selectedTask, result);
+      }
     } catch (e) {
       if (mounted == false) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -240,8 +375,12 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //shared helper para sa camera at gallery image upload
-  Future<void> uploadAndSendImageProof(UserTask selectedTask, String imagePath) async {
+  //shared helper para sa camera at gallery image upload (pwede rin i-send sa multiple buddies)
+  Future<void> uploadAndSendImageProof(
+    UserTask selectedTask,
+    String imagePath, {
+    List<String>? targetBuddyUuids,
+  }) async {
     var proofText = 'Here is my proof for ${selectedTask.title}';
     ChatMessage proofMsg = ChatMessage(
       id: DateTime.now().toString(),
@@ -262,7 +401,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     scrollToBottom();
 
     try {
-      //upload muna sa s3 para makuha yung s3Key
+      //NEW COMMENT upload muna sa s3 isang beses para makuha yung s3Key
       var s3Key = await streakProofService.submitProof(
         uuid: currentUserUuid,
         taskId: selectedTask.taskId,
@@ -284,14 +423,39 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         proofStatus: ProofStatus.pending,
       );
 
+      //NEW COMMENT kung may iba pang piniling buddies sa ConfirmProofScreen, i-send din yung same s3Key sa chat nila
+      int extraSentCount = 0;
+      if (targetBuddyUuids != null) {
+        for (var otherBuddyUuid in targetBuddyUuids) {
+          if (otherBuddyUuid != widget.chatRoom.buddyUuid && otherBuddyUuid.isNotEmpty) {
+            await streakProofService.sendStreakMessage(
+              senderUuid: currentUserUuid,
+              buddyUuid: otherBuddyUuid,
+              messageText: proofText,
+              messageType: 'proof_pending',
+              streakSnapshot: 0,
+              proofImageKey: s3Key,
+              taskId: selectedTask.taskId,
+              taskCategory: selectedTask.category,
+              taskTitle: selectedTask.title,
+              proofStatus: ProofStatus.pending,
+            );
+            extraSentCount++;
+          }
+        }
+      }
+
       if (mounted == false) return;
       setState(() {
         proofMsg.proofImageKey = s3Key;
       });
+
+      var sentText = 'Proof uploaded to AWS! Waiting for buddy approval.';
+      if (extraSentCount > 0) {
+        sentText = 'Proof sent to ${extraSentCount + 1} buddies! Waiting for approval.';
+      }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Proof uploaded to AWS! Waiting for buddy approval.'),
-        ),
+        SnackBar(content: Text(sentText)),
       );
     } catch (e) {
       if (mounted == false) return;
@@ -343,7 +507,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
   //pag approve/reject cinlick, update status then save sa aws para di mag-reset pag nag-auto refresh
   void handleApproval(ChatMessage msg, bool isApproved) async {
     bool isDummyMessage = false;
-    if (msg.senderId.startsWith('user_buddy_')){
+    if (msg.senderId.startsWith('user_buddy_')) {
       isDummyMessage = true;
     }
     if (msg.taskId != null && msg.taskId!.startsWith('t_buddy_')) {
@@ -531,7 +695,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       },
     );
 
-    if (_isLoadingMessages == true){
+    if (_isLoadingMessages == true) {
       chatBodyContent = Center(
         child: CircularProgressIndicator(),
       );

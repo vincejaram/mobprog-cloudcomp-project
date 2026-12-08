@@ -32,6 +32,7 @@ dependencies:
 
   # Notifications
   flutter_local_notifications: ^23.0.4
+  connectivity_plus: ^7.3.2
 
 dev_dependencies:
   flutter_test:

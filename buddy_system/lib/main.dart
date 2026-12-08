@@ -18,21 +18,24 @@ import 'features/notifications/services/local_notification_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
-
   final cameras = await availableCameras();
   final themeProvider = ThemeProvider();
   final notificationProvider = NotificationProvider()..loadPreferences();
 
   await LocalNotificationService.instance.initialize();
 
-  FcmService.instance.listenToForegroundMessages(
-    onForegroundMessage: (message) {
-      notificationProvider.handleIncomingFcmMessage(message);
-    },
-  );
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+    FcmService.instance.listenToForegroundMessages(
+      onForegroundMessage: (message) {
+        notificationProvider.handleIncomingFcmMessage(message);
+      },
+    );
+  } catch (e) {
+    debugPrint('Firebase offline/init skipped: $e');
+  }
 
   runApp(
     MultiProvider(
@@ -47,8 +50,8 @@ Future<void> main() async {
         ChangeNotifierProvider(
           create: (_) => ProfileProvider(profileService: ApiProfileService()),
         ),
-        ChangeNotifierProvider(
-          create: (_) => NotificationProvider()..loadPreferences(),
+        ChangeNotifierProvider<NotificationProvider>.value(
+          value: notificationProvider,
         ),
       ],
       child: BuddySystemApp(
