@@ -592,36 +592,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //locked timer dialog/screen placeholder na bawal i-close till matapos timer
-  // void openLockedTimerProof(UserTask selectedTask) {
-  //   //TODO: palitan ng Navigator.push sa LockedTimerScreen pag tapos na kina erianne/arvie/maria
-  //   showDialog(
-  //     context: context,
-  //     barrierDismissible: false,
-  //     builder: (ctx) {
-  //       //PopScope para di ma-back button habang naka-lock yung timer
-  //       return PopScope(
-  //         canPop: false,
-  //         child: AlertDialog(
-  //           title: Text('Focus Timer (${selectedTask.title})'),
-  //           content: Text(
-  //             'In-app timer screen placeholder. Once connected, bawal i-close to hanggang matapos yung timer bago ma-send yung proof!',
-  //           ),
-  //           actions: [
-  //             TextButton(
-  //               onPressed: () {
-  //                 Navigator.pop(ctx);
-  //               },
-  //               child: Text('Close Placeholder'),
-  //             ),
-  //           ],
-  //         ),
-  //       );
-  //     },
-  //   );
-  // }
-
-  //locked timer screen na may 5-sec grace period at auto-approval pag natapos
   Future<void> openLockedTimerProof(UserTask selectedTask) async {
     if (isTaskAlreadyApprovedToday(
       widget.chatRoom.messages,

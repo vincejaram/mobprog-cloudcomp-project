@@ -16,6 +16,8 @@ import '../providers/friends_provider.dart';
 
 enum _FriendsFilter { friends, requests, sent }
 
+enum _FriendMenuAction { unfriend }
+
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
 
@@ -685,22 +687,44 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     Text('Streak: ${friend.streakCount}'),
                   ],
                 ),
-                trailing: IconButton(
-                  tooltip: 'Unfriend',
+                trailing: PopupMenuButton<_FriendMenuAction>(
+                  tooltip: 'More options',
+                  enabled: !friendsProvider.isUpdatingFriend,
                   icon: Icon(
-                    Icons.person_remove_outlined,
-                    color: theme.colorScheme.error,
+                    Icons.more_vert,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  onPressed: friendsProvider.isUpdatingFriend
-                      ? null
-                      : () => _onRemoveOrDecline(
-                          friend,
-                          title: 'Unfriend $name?',
-                          message:
-                              'Are you sure you want to remove $name from your friends list?',
-                          confirmLabel: 'Unfriend',
-                          successMessage: 'Removed $name from your friends.',
-                        ),
+                  onSelected: (action) {
+                    if (action == _FriendMenuAction.unfriend) {
+                      _onRemoveOrDecline(
+                        friend,
+                        title: 'Unfriend $name?',
+                        message:
+                            'Are you sure you want to remove $name from your friends list?',
+                        confirmLabel: 'Unfriend',
+                        successMessage: 'Removed $name from your friends.',
+                      );
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem<_FriendMenuAction>(
+                      value: _FriendMenuAction.unfriend,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.person_remove_outlined,
+                            color: theme.colorScheme.error,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Unfriend',
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

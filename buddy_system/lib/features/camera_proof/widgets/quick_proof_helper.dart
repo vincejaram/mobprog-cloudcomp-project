@@ -212,9 +212,9 @@ class QuickProofHelper {
     String userUuid,
     UserTask selectedTask,
   ) async {
-        final hasPresetTag =
+    final hasPresetTag =
         selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
-        
+
     final rootContext = Navigator.of(context, rootNavigator: true).context;
     var canUseCamera = await _isCameraAvailable();
     if (rootContext.mounted == false) return;
@@ -231,7 +231,9 @@ class QuickProofHelper {
               ListTile(
                 enabled: canUseCamera,
                 leading: Icon(
-                  canUseCamera ? Icons.camera_alt : Icons.no_photography_outlined,
+                  canUseCamera
+                      ? Icons.camera_alt
+                      : Icons.no_photography_outlined,
                   color: canUseCamera ? Colors.deepOrange : Colors.grey,
                 ),
                 title: Text('Camera Photo'),
@@ -503,33 +505,35 @@ class QuickProofHelper {
       }
 
       if (context.mounted == false) return;
-      var result = await Navigator.of(context, rootNavigator: true).push<dynamic>(
-        MaterialPageRoute(
-          builder: (context) => TakePictureScreen(camera: cameras.first),
-        ),
-      );
+      var result = await Navigator.of(context, rootNavigator: true)
+          .push<dynamic>(
+            MaterialPageRoute(
+              builder: (context) => TakePictureScreen(camera: cameras.first),
+            ),
+          );
 
-      if (resultPath != null && context.mounted) {
-      final defaultCaption = 'Here is my proof for ${selectedTask.title}';
-      if (result is ConfirmProofResult) {
-        openMultiBuddyDialog(
-          context: context,
-          userUuid: userUuid,
-          selectedTask: selectedTask,
-          imagePath: result.imagePath,
-          preselectedBuddyUuids: result.selectedBuddyUuids,
-          customProofText: result.caption.isNotEmpty
-              ? result.caption
-              : defaultCaption,
-        );
-      } else if (result is String) {
-        openMultiBuddyDialog(
-          context: context,
-          userUuid: userUuid,
-          selectedTask: selectedTask,
-          imagePath: result,
-          customProofText: defaultCaption,
-        );
+      if (result != null && context.mounted) {
+        final defaultCaption = 'Here is my proof for ${selectedTask.title}';
+        if (result is ConfirmProofResult) {
+          openMultiBuddyDialog(
+            context: context,
+            userUuid: userUuid,
+            selectedTask: selectedTask,
+            imagePath: result.imagePath,
+            preselectedBuddyUuids: result.selectedBuddyUuids,
+            customProofText: result.caption.isNotEmpty
+                ? result.caption
+                : defaultCaption,
+          );
+        } else if (result is String) {
+          openMultiBuddyDialog(
+            context: context,
+            userUuid: userUuid,
+            selectedTask: selectedTask,
+            imagePath: result,
+            customProofText: defaultCaption,
+          );
+        }
       }
     } catch (e) {
       if (context.mounted) {
@@ -567,15 +571,16 @@ class QuickProofHelper {
           )
           .toList();
 
-      var confirmed = await Navigator.of(context, rootNavigator: true).push<dynamic>(
-        MaterialPageRoute(
-          builder: (context) => ConfirmProofScreen(
-            imagePath: picked.path,
-            buddyOptions: buddyOptions,
-            initialCaption: defaultCaption,
-          ),
-        ),
-      );
+      var confirmed = await Navigator.of(context, rootNavigator: true)
+          .push<dynamic>(
+            MaterialPageRoute(
+              builder: (context) => ConfirmProofScreen(
+                imagePath: picked.path,
+                buddyOptions: buddyOptions,
+                initialCaption: defaultCaption,
+              ),
+            ),
+          );
 
       if (confirmed != null && context.mounted) {
         if (confirmed is ConfirmProofResult) {
@@ -800,8 +805,10 @@ class QuickProofHelper {
                             }
 
                             final messenger = ScaffoldMessenger.of(ctx);
-                            final dialogNav =
-                                Navigator.of(ctx, rootNavigator: true);
+                            final dialogNav = Navigator.of(
+                              ctx,
+                              rootNavigator: true,
+                            );
 
                             if (dialogNav.canPop()) {
                               dialogNav.pop();
