@@ -96,8 +96,9 @@ class _TaskViewState extends State<_TaskView> {
     final user = context.watch<AuthProvider>().currentUser;
     final tasksProvider = context.watch<TasksProvider>();
     final isDark = theme.brightness == Brightness.dark;
-    final secondaryTextColor =
-        isDark ? AppColors.darkTextSec : AppColors.lightTextSec;
+    final secondaryTextColor = isDark
+        ? AppColors.darkTextSec
+        : AppColors.lightTextSec;
 
     return Scaffold(
       appBar: AppBar(
@@ -150,8 +151,7 @@ class _TaskViewState extends State<_TaskView> {
                           label: Text(
                             'All (${tasksProvider.totalCount})',
                           ),
-                          selected:
-                              tasksProvider.selectedStatusFilter == null,
+                          selected: tasksProvider.selectedStatusFilter == null,
                           onSelected: (_) =>
                               tasksProvider.setStatusFilter(null),
                         ),
@@ -160,7 +160,8 @@ class _TaskViewState extends State<_TaskView> {
                           label: Text(
                             'Incomplete (${tasksProvider.incompleteCount})',
                           ),
-                          selected: tasksProvider.selectedStatusFilter ==
+                          selected:
+                              tasksProvider.selectedStatusFilter ==
                               TaskStatusTag.incomplete,
                           onSelected: (_) => tasksProvider.setStatusFilter(
                             TaskStatusTag.incomplete,
@@ -171,7 +172,8 @@ class _TaskViewState extends State<_TaskView> {
                           label: Text(
                             'Complete (${tasksProvider.completeCount})',
                           ),
-                          selected: tasksProvider.selectedStatusFilter ==
+                          selected:
+                              tasksProvider.selectedStatusFilter ==
                               TaskStatusTag.complete,
                           onSelected: (_) => tasksProvider.setStatusFilter(
                             TaskStatusTag.complete,
@@ -306,8 +308,8 @@ class _TaskViewState extends State<_TaskView> {
                           },
                           onDismissed: (_) async {
                             //turn off agad pedometer pag finelete yung step task
-                            final pedoProvider =
-                                context.read<PedometerProvider>();
+                            final pedoProvider = context
+                                .read<PedometerProvider>();
                             final res = await tasksProvider.deleteTask(
                               userUuid: user.uuid,
                               taskId: task.taskId,
@@ -352,20 +354,18 @@ class _TaskViewState extends State<_TaskView> {
                                           Expanded(
                                             child: Text(
                                               task.title,
-                                              style: theme
-                                                  .textTheme.titleMedium
+                                              style: theme.textTheme.titleMedium
                                                   ?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                                decoration: task.isCompleted
-                                                    ? TextDecoration
-                                                        .lineThrough
-                                                    : null,
-                                              ),
+                                                    fontWeight: FontWeight.w700,
+                                                    decoration: task.isCompleted
+                                                        ? TextDecoration
+                                                              .lineThrough
+                                                        : null,
+                                                  ),
                                             ),
                                           ),
                                           Container(
-                                            padding:
-                                                const EdgeInsets.symmetric(
+                                            padding: const EdgeInsets.symmetric(
                                               horizontal: 8,
                                               vertical: 3,
                                             ),
@@ -383,12 +383,11 @@ class _TaskViewState extends State<_TaskView> {
                                             ),
                                             child: Text(
                                               task.statusLabel,
-                                              style: theme
-                                                  .textTheme.labelSmall
+                                              style: theme.textTheme.labelSmall
                                                   ?.copyWith(
-                                                color: statusColor,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                                    color: statusColor,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
                                             ),
                                           ),
                                         ],
@@ -400,8 +399,8 @@ class _TaskViewState extends State<_TaskView> {
                                           task.cleanDescription,
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
-                                            color: secondaryTextColor,
-                                          ),
+                                                color: secondaryTextColor,
+                                              ),
                                         ),
                                       ],
                                       const SizedBox(height: 8),
@@ -412,26 +411,24 @@ class _TaskViewState extends State<_TaskView> {
                                             WrapCrossAlignment.center,
                                         children: [
                                           Container(
-                                            padding:
-                                                const EdgeInsets.symmetric(
+                                            padding: const EdgeInsets.symmetric(
                                               horizontal: 8,
                                               vertical: 2,
                                             ),
                                             decoration: BoxDecoration(
                                               color: AppColors.secondary
                                                   .withValues(
-                                                alpha: 0.15,
-                                              ),
+                                                    alpha: 0.15,
+                                                  ),
                                               borderRadius:
                                                   BorderRadius.circular(6),
                                             ),
                                             child: Text(
                                               task.category,
-                                              style: theme
-                                                  .textTheme.labelSmall
+                                              style: theme.textTheme.labelSmall
                                                   ?.copyWith(
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
                                             ),
                                           ),
                                           //for step goal pag step task yung ni-log
@@ -439,9 +436,9 @@ class _TaskViewState extends State<_TaskView> {
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 2,
-                                              ),
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
                                               decoration: BoxDecoration(
                                                 color: Colors.teal.withValues(
                                                   alpha: 0.15,
@@ -462,12 +459,51 @@ class _TaskViewState extends State<_TaskView> {
                                                   Text(
                                                     '${task.stepGoal} steps',
                                                     style: theme
-                                                        .textTheme.labelSmall
+                                                        .textTheme
+                                                        .labelSmall
                                                         ?.copyWith(
-                                                      color: Colors.teal,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                    ),
+                                                          color: Colors.teal,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          // for timer goal
+                                          if (task.isTimerTask)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.green.withValues(
+                                                  alpha: 0.15,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  const Icon(
+                                                    Icons.timer_rounded,
+                                                    size: 13,
+                                                    color: Colors.green,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    '${task.timerMinutes} min',
+                                                    style: theme
+                                                        .textTheme
+                                                        .labelSmall
+                                                        ?.copyWith(
+                                                          color: Colors.green,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
                                                   ),
                                                 ],
                                               ),
@@ -484,10 +520,11 @@ class _TaskViewState extends State<_TaskView> {
                                               Text(
                                                 'Daily • 11:59 PM',
                                                 style: theme
-                                                    .textTheme.labelSmall
+                                                    .textTheme
+                                                    .labelSmall
                                                     ?.copyWith(
-                                                  color: secondaryTextColor,
-                                                ),
+                                                      color: secondaryTextColor,
+                                                    ),
                                               ),
                                             ],
                                           ),

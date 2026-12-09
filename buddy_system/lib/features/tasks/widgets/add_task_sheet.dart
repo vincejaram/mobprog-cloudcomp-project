@@ -22,15 +22,18 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _stepGoalController = TextEditingController(text: '5000');
+  final _timerMinutesController = TextEditingController(text: '25');
 
   late String _selectedCategory;
   bool _enableStepCounter = false;
+  bool _enableFocusTimer = false;
 
   // checking kung may step/walk keyword sa task title bago payagan step counter
   bool get _titleMentionsStepCounter {
     final normalized = _titleController.text.trim().toLowerCase();
     if (normalized.isEmpty) return false;
-    return RegExp(r'\b(step|steps|walk|walking|pedometer)\b').hasMatch(normalized);
+    return RegExp(r'\b(step|steps|walk|walking|pedometer)\b')
+        .hasMatch(normalized);
   }
 
   String _resolvePhysicalActivityCategory(List<String> categories) {
@@ -67,6 +70,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     _titleController.dispose();
     _descriptionController.dispose();
     _stepGoalController.dispose();
+    _timerMinutesController.dispose();
     super.dispose();
   }
 
@@ -90,6 +94,15 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
         finalDescription = finalDescription.isEmpty
             ? '[steps:$parsedSteps]'
             : '$finalDescription [steps:$parsedSteps]';
+      }
+    }
+
+    if (_enableFocusTimer) {
+      final parsedMinutes = int.tryParse(_timerMinutesController.text.trim());
+      if (parsedMinutes != null && parsedMinutes > 0) {
+        finalDescription = finalDescription.isEmpty
+            ? '[timer:$parsedMinutes]'
+            : '$finalDescription [timer:$parsedMinutes]';
       }
     }
 
@@ -256,6 +269,64 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                   },
                 ),
               ],
+
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text(
+                  'Set Focus Timer Goal',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Sets a locked in-app timer duration to auto-approve this task',
+                ),
+                value: _enableFocusTimer,
+                onChanged: !tasksProvider.isSaving
+                    ? (val) {
+                        setState(() {
+                          _enableFocusTimer = val;
+                          if (val) _enableStepCounter = false;
+                        });
+                      }
+                    : null,
+              ),
+              if (_enableFocusTimer) ...[
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 8,
+                  children: [1, 15, 25, 45].map((mins) {
+                    final isSelected =
+                        _timerMinutesController.text.trim() == '$mins';
+                    return ChoiceChip(
+                      label: Text('$mins min'),
+                      selected: isSelected,
+                      onSelected: tasksProvider.isSaving
+                          ? null
+                          : (_) {
+                              setState(() {
+                                _timerMinutesController.text = '$mins';
+                              });
+                            },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                CustomTextField(
+                  controller: _timerMinutesController,
+                  label: 'Focus Duration (Minutes)',
+                  prefixIcon: Icons.timer_rounded,
+                  keyboardType: TextInputType.number,
+                  enabled: !tasksProvider.isSaving,
+                  validator: (val) {
+                    if (!_enableFocusTimer) return null;
+                    final parsed = int.tryParse((val ?? '').trim());
+                    if (parsed == null || parsed <= 0 || parsed > 240) {
+                      return 'Enter a valid duration between 1 and 240 minutes.';
+                    }
+                    return null;
+                  },
+                ),
+              ],
+
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
                 label: 'Save Task',

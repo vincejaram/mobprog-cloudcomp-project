@@ -1,6 +1,7 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/widgets/user_avatar.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -119,6 +120,11 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     var accepted = friendsProvider.acceptedFriends;
     bool isLoading = friendsProvider.isLoadingFriends;
 
+    // to get uploaded profile pic (if meron)
+    final Map<String, String> profilePicByBuddy = {
+      for (final friend in accepted) friend.friendUuid: friend.profilePicUrl,
+    };
+
     List<StreakChatRoom> chatList = [];
     if (accepted.isNotEmpty) {
       for (var friend in accepted) {
@@ -152,7 +158,8 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
         itemCount: chatList.length,
         itemBuilder: (context, index) {
           var room = chatList[index];
-          var lastMessageText = _lastMessageByBuddy[room.buddyUuid] ??
+          var lastMessageText =
+              _lastMessageByBuddy[room.buddyUuid] ??
               'Tap to chat or send today\'s task proof';
           if (room.messages.isNotEmpty) {
             lastMessageText = room.messages.last.text;
@@ -171,7 +178,7 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
 
           return ListTile(
             leading: UserAvatar(
-              imageUrl: '',
+              imageUrl: profilePicByBuddy[room.buddyUuid] ?? '',
               seed: room.buddyUuid,
               radius: 22,
             ),

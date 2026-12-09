@@ -16,6 +16,8 @@ import '../providers/friends_provider.dart';
 
 enum _FriendsFilter { friends, requests, sent }
 
+enum _FriendMenuAction { unfriend }
+
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
 
@@ -128,7 +130,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 future: profileFuture,
                 builder: (context, profileSnap) {
                   final liveProfile = profileSnap.data;
-                  final effectiveFullName = liveProfile != null &&
+                  final effectiveFullName =
+                      liveProfile != null &&
                           liveProfile.fullName.trim().isNotEmpty
                       ? liveProfile.fullName.trim()
                       : fullName.trim();
@@ -137,8 +140,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       : username;
                   final effectiveAvatar =
                       (liveProfile?.profilePicUrl.trim().isNotEmpty ?? false)
-                          ? liveProfile!.profilePicUrl
-                          : profilePicUrl;
+                      ? liveProfile!.profilePicUrl
+                      : profilePicUrl;
 
                   // kunin ang live bio at effectiveShowLoggedTasks mula sa /profile endpoint
                   final rawBio = liveProfile?.bio ?? bio;
@@ -148,14 +151,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   final canShowTasks = liveProfile != null
                       ? liveProfile.effectiveShowLoggedTasks
                       : (showLoggedTasks &&
-                          !rawBio.contains(UserModel.hideTasksMarker));
+                            !rawBio.contains(UserModel.hideTasksMarker));
 
                   // gamitin ang highest streak mula sa profile kung mas mataas sa current buddy streak
                   final int? effectiveHighestStreak = () {
                     final fromProfile = liveProfile?.highestStreak ?? 0;
                     final fromCard = streakCount ?? 0;
-                    final maxVal =
-                        fromProfile > fromCard ? fromProfile : fromCard;
+                    final maxVal = fromProfile > fromCard
+                        ? fromProfile
+                        : fromCard;
                     return (streakCount != null || maxVal > 0) ? maxVal : null;
                   }();
 
@@ -299,14 +303,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                 )
                               else
                                 FutureBuilder<List<TaskModel>>(
-                                  future: TasksService()
-                                      .getTasks(userUuid: uuid.trim()),
+                                  future: TasksService().getTasks(
+                                    userUuid: uuid.trim(),
+                                  ),
                                   builder: (context, snapshot) {
                                     if (snapshot.connectionState ==
                                         ConnectionState.waiting) {
                                       return const Padding(
-                                        padding:
-                                            EdgeInsets.symmetric(vertical: 12),
+                                        padding: EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
                                         child: Center(
                                           child: SizedBox(
                                             height: 20,
@@ -321,12 +327,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                     if (snapshot.hasError) {
                                       return Text(
                                         'Unable to load tasks.',
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                          fontStyle: FontStyle.italic,
-                                        ),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                              fontStyle: FontStyle.italic,
+                                            ),
                                       );
                                     }
                                     final tasks = snapshot.data ?? [];
@@ -335,50 +342,56 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                         'No logged tasks yet.',
                                         style: theme.textTheme.bodyMedium
                                             ?.copyWith(
-                                          fontStyle: FontStyle.italic,
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
+                                              fontStyle: FontStyle.italic,
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
                                       );
                                     }
                                     return Column(
                                       children: tasks.map((task) {
                                         return Padding(
-                                          padding:
-                                              const EdgeInsets.only(bottom: 8),
+                                          padding: const EdgeInsets.only(
+                                            bottom: 8,
+                                          ),
                                           child: Row(
                                             children: [
                                               Icon(
                                                 task.isCompleted
                                                     ? Icons.check_circle_rounded
                                                     : Icons
-                                                        .radio_button_unchecked_rounded,
+                                                          .radio_button_unchecked_rounded,
                                                 size: 18,
                                                 color: task.isCompleted
                                                     ? Colors.green
-                                                    : theme.colorScheme
-                                                        .onSurfaceVariant,
+                                                    : theme
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
                                               ),
                                               const SizedBox(width: 8),
                                               Expanded(
                                                 child: Text(
                                                   task.title,
                                                   style: theme
-                                                      .textTheme.bodyMedium
+                                                      .textTheme
+                                                      .bodyMedium
                                                       ?.copyWith(
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
                                                 ),
                                               ),
                                               Container(
                                                 padding:
                                                     const EdgeInsets.symmetric(
-                                                  horizontal: 8,
-                                                  vertical: 2,
-                                                ),
+                                                      horizontal: 8,
+                                                      vertical: 2,
+                                                    ),
                                                 decoration: BoxDecoration(
                                                   color: theme
-                                                      .colorScheme.primary
+                                                      .colorScheme
+                                                      .primary
                                                       .withValues(alpha: 0.12),
                                                   borderRadius:
                                                       BorderRadius.circular(8),
@@ -386,7 +399,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                                 child: Text(
                                                   task.category,
                                                   style: theme
-                                                      .textTheme.labelSmall,
+                                                      .textTheme
+                                                      .labelSmall,
                                                 ),
                                               ),
                                             ],
@@ -636,8 +650,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
               theme: theme,
               icon: Icons.group_outlined,
               title: 'No friends yet',
-              subtitle:
-                  'Search by username above to send a friend request and start building your streak.',
+              subtitle: 'Search by username above to send a friend request and start building your streak.',
             ),
           ];
         }
@@ -674,22 +687,44 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     Text('Streak: ${friend.streakCount}'),
                   ],
                 ),
-                trailing: IconButton(
-                  tooltip: 'Unfriend',
+                trailing: PopupMenuButton<_FriendMenuAction>(
+                  tooltip: 'More options',
+                  enabled: !friendsProvider.isUpdatingFriend,
                   icon: Icon(
-                    Icons.person_remove_outlined,
-                    color: theme.colorScheme.error,
+                    Icons.more_vert,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  onPressed: friendsProvider.isUpdatingFriend
-                      ? null
-                      : () => _onRemoveOrDecline(
-                          friend,
-                          title: 'Unfriend $name?',
-                          message:
-                              'Are you sure you want to remove $name from your friends list?',
-                          confirmLabel: 'Unfriend',
-                          successMessage: 'Removed $name from your friends.',
-                        ),
+                  onSelected: (action) {
+                    if (action == _FriendMenuAction.unfriend) {
+                      _onRemoveOrDecline(
+                        friend,
+                        title: 'Unfriend $name?',
+                        message:
+                            'Are you sure you want to remove $name from your friends list?',
+                        confirmLabel: 'Unfriend',
+                        successMessage: 'Removed $name from your friends.',
+                      );
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem<_FriendMenuAction>(
+                      value: _FriendMenuAction.unfriend,
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.person_remove_outlined,
+                            color: theme.colorScheme.error,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Unfriend',
+                            style: TextStyle(color: theme.colorScheme.error),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

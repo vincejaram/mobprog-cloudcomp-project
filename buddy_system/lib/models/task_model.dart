@@ -12,6 +12,7 @@ class TaskModel {
   final bool isCompleted;
   final String createdAt;
   final int? stepGoal;
+  final int? timerMinutes;
 
   const TaskModel({
     required this.taskId,
@@ -23,14 +24,17 @@ class TaskModel {
     this.isCompleted = false,
     required this.createdAt,
     this.stepGoal,
+    this.timerMinutes,
   });
 
   bool get isStepTask => stepGoal != null && stepGoal! > 0;
+  bool get isTimerTask => timerMinutes != null && timerMinutes! > 0;
 
   // clean description without the internal [steps:XXXX] marker
   String get cleanDescription {
     return description
         .replaceAll(RegExp(r'\[steps:\d+\]'), '')
+        .replaceAll(RegExp(r'\[timer:\d+\]'), '')
         .trim();
   }
 
@@ -62,6 +66,19 @@ class TaskModel {
     }
     final desc = json['description']?.toString() ?? '';
     final match = RegExp(r'\[steps:(\d+)\]').firstMatch(desc);
+    if (match != null) {
+      return int.tryParse(match.group(1)!);
+    }
+    return null;
+  }
+
+  static int? extractTimerMinutes(Map<String, dynamic> json) {
+    if (json['timerMinutes'] != null) {
+      final parsed = int.tryParse(json['timerMinutes'].toString());
+      if (parsed != null && parsed > 0) return parsed;
+    }
+    final desc = json['description']?.toString() ?? '';
+    final match = RegExp(r'\[timer:(\d+)\]').firstMatch(desc);
     if (match != null) {
       return int.tryParse(match.group(1)!);
     }
@@ -106,6 +123,7 @@ class TaskModel {
       'status': statusLabel,
       'createdAt': createdAt,
       if (stepGoal != null) 'stepGoal': stepGoal,
+      if (timerMinutes != null) 'timerMinutes': timerMinutes,
     };
   }
 
@@ -119,6 +137,7 @@ class TaskModel {
     bool? isCompleted,
     String? createdAt,
     int? stepGoal,
+    int? timerMinutes,
   }) {
     return TaskModel(
       taskId: taskId ?? this.taskId,
@@ -130,6 +149,7 @@ class TaskModel {
       isCompleted: isCompleted ?? this.isCompleted,
       createdAt: createdAt ?? this.createdAt,
       stepGoal: stepGoal ?? this.stepGoal,
+      timerMinutes: timerMinutes ?? this.timerMinutes,
     );
   }
 }

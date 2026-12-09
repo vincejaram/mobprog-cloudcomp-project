@@ -1,7 +1,9 @@
+import 'package:buddy_system/features/camera_proof/screens/focus_timer_screen.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/services/world_time_service.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
@@ -51,9 +53,11 @@ class QuickProofHelper {
       for (final buddyUuid in buddyUuids) {
         final msgs = messagesByBuddy[buddyUuid] ?? [];
         final approvedForBuddy = msgs.any((m) {
-          final isMine = m.senderId == userUuid ||
+          final isMine =
+              m.senderId == userUuid ||
               m.senderId == DummyChatData.currentUserId;
-          final isToday = m.timestamp.year == now.year &&
+          final isToday =
+              m.timestamp.year == now.year &&
               m.timestamp.month == now.month &&
               m.timestamp.day == now.day;
           return isMine &&
@@ -78,12 +82,13 @@ class QuickProofHelper {
   static void startQuickProofFlow(BuildContext context) async {
     var userUuid = DummyChatData.currentUserId;
     var loggedUuid = context.read<AuthProvider>().currentUser?.uuid;
-    if (loggedUuid != null && loggedUuid.isNotEmpty){
+    if (loggedUuid != null && loggedUuid.isNotEmpty) {
       userUuid = loggedUuid;
     }
 
     var friendsProvider = context.read<FriendsProvider>();
-    if (friendsProvider.acceptedFriends.isEmpty && friendsProvider.isLoadingFriends == false) {
+    if (friendsProvider.acceptedFriends.isEmpty &&
+        friendsProvider.isLoadingFriends == false) {
       await friendsProvider.loadFriends(userUuid);
     }
 
@@ -101,6 +106,7 @@ class QuickProofHelper {
             title: t.title,
             category: t.category,
             isCompletedToday: t.isCompleted,
+            timerMinutes: t.timerMinutes,
           ),
         );
       }
@@ -146,10 +152,17 @@ class QuickProofHelper {
           content = ListView.builder(
             shrinkWrap: true,
             itemCount: tasks.length,
-            itemBuilder: (context, index) {
+            itemBuilder: (itemCtx, index) {
               var task = tasks[index];
               //check icon, disabled tap lang kung approved na ng lahat ng streakmates
-              final isApprovedByAll = approvedByAllTaskIds.contains(task.taskId);
+              final isApprovedByAll = approvedByAllTaskIds.contains(
+                task.taskId,
+              );
+
+              final timerSuffix =
+                  (task.timerMinutes != null && task.timerMinutes! > 0)
+                  ? ' • ${task.timerMinutes} min timer'
+                  : '';
 
               return ListTile(
                 enabled: !isApprovedByAll,
@@ -163,7 +176,7 @@ class QuickProofHelper {
                 subtitle: Text(
                   isApprovedByAll
                       ? '${task.category} • Approved by all streakmates'
-                      : task.category,
+                      : '${task.category}$timerSuffix',
                 ),
                 onTap: isApprovedByAll
                     ? null
@@ -184,9 +197,7 @@ class QuickProofHelper {
           ),
           actions: [
             TextButton(
-              onPressed: () {
-                Navigator.of(ctx, rootNavigator: true).pop();
-              },
+              onPressed: () => Navigator.pop(ctx),
               child: Text('Cancel'),
             ),
           ],
@@ -201,6 +212,9 @@ class QuickProofHelper {
     String userUuid,
     UserTask selectedTask,
   ) async {
+    final hasPresetTag =
+        selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
+
     final rootContext = Navigator.of(context, rootNavigator: true).context;
     var canUseCamera = await _isCameraAvailable();
     if (rootContext.mounted == false) return;
@@ -217,7 +231,9 @@ class QuickProofHelper {
               ListTile(
                 enabled: canUseCamera,
                 leading: Icon(
-                  canUseCamera ? Icons.camera_alt : Icons.no_photography_outlined,
+                  canUseCamera
+                      ? Icons.camera_alt
+                      : Icons.no_photography_outlined,
                   color: canUseCamera ? Colors.deepOrange : Colors.grey,
                 ),
                 title: Text('Camera Photo'),
@@ -245,33 +261,14 @@ class QuickProofHelper {
               ListTile(
                 leading: Icon(Icons.timer, color: Colors.green),
                 title: Text('In-App Focus Timer'),
-                subtitle: Text('Locked timer until finished'),
+                subtitle: Text(
+                  hasPresetTag
+                      ? 'Locked ${selectedTask.timerMinutes}-minute timer (auto-approves)'
+                      : 'Choose preset duration (auto-approves)',
+                ),
                 onTap: () {
-                  Navigator.of(ctx, rootNavigator: true).pop();
-                  showDialog(
-                    context: rootContext,
-                    useRootNavigator: true,
-                    barrierDismissible: false,
-                    builder: (timerCtx) {
-                      return PopScope(
-                        canPop: false,
-                        child: AlertDialog(
-                          title: Text('Focus Timer (${selectedTask.title})'),
-                          content: Text(
-                            'In-app timer placeholder. Bawal i-close to hanggang matapos yung timer bago ma-send yung proof!',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () {
-                                Navigator.of(timerCtx, rootNavigator: true).pop();
-                              },
-                              child: Text('Close Placeholder'),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  );
+                  Navigator.pop(ctx);
+                  startFocusTimerFlow(context, userUuid, selectedTask);
                 },
               ),
             ],
@@ -289,7 +286,208 @@ class QuickProofHelper {
     );
   }
 
-  //para gamitin yung existing TakePictureScreen -> ConfirmProofScreen flow
+  static Future<void> startFocusTimerFlow(
+    BuildContext context,
+    String userUuid,
+    UserTask selectedTask,
+  ) async {
+    final friendsProvider = context.read<FriendsProvider>();
+    if (friendsProvider.acceptedFriends.isEmpty &&
+        !friendsProvider.isLoadingFriends) {
+      await friendsProvider.loadFriends(userUuid);
+    }
+    if (!context.mounted) return;
+
+    final buddyUuids = friendsProvider.acceptedFriends
+        .map((f) => f.friendUuid)
+        .where((id) => id.isNotEmpty && id != userUuid)
+        .toList();
+
+    if (buddyUuids.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Add at least 1 accepted buddy first to send timer proof!',
+          ),
+        ),
+      );
+      return;
+    }
+    int? chosenSeconds =
+        (selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0)
+        ? selectedTask.timerMinutes! * 60
+        : null;
+
+    chosenSeconds ??= await showTimerPresetDialog(context, selectedTask.title);
+    if (chosenSeconds == null || chosenSeconds <= 0 || !context.mounted) return;
+
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => FocusTimerScreen(
+          userUuid: userUuid,
+          taskId: selectedTask.taskId,
+          taskTitle: selectedTask.title,
+          taskCategory: selectedTask.category,
+          durationMinutes: (chosenSeconds! / 60).ceil(),
+          durationSeconds: chosenSeconds,
+          targetBuddyUuids: buddyUuids,
+        ),
+      ),
+    );
+  }
+
+  static Future<int?> showTimerPresetDialog(
+    BuildContext context,
+    String taskTitle,
+  ) {
+    int selectedSeconds = 25 * 60;
+    bool usingCustom = false;
+    final customController = TextEditingController();
+    String? errorText;
+
+    const presets = <({String label, int seconds})>[
+      (label: '5 sec (Test)', seconds: 5),
+      (label: '1 min', seconds: 60),
+      (label: '15 min', seconds: 15 * 60),
+      (label: '25 min', seconds: 25 * 60),
+      (label: '45 min', seconds: 45 * 60),
+    ];
+
+    return showDialog<int>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final startButtonText = usingCustom
+                ? 'Start (${int.tryParse(customController.text.trim()) ?? 0}m)'
+                : selectedSeconds < 60
+                ? 'Start (${selectedSeconds}s)'
+                : 'Start (${selectedSeconds ~/ 60}m)';
+
+            return AlertDialog(
+              title: const Text('Select Focus Duration'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Task: $taskTitle',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: presets.map((preset) {
+                        final isSelected =
+                            !usingCustom && selectedSeconds == preset.seconds;
+                        return ChoiceChip(
+                          label: Text(preset.label),
+                          selected: isSelected,
+                          selectedColor: Colors.green.withValues(alpha: 0.25),
+                          onSelected: (_) {
+                            setDialogState(() {
+                              usingCustom = false;
+                              selectedSeconds = preset.seconds;
+                              customController.clear();
+                              errorText = null;
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: customController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Or enter custom minutes',
+                        hintText: 'e.g. 10',
+                        suffixText: 'min',
+                        errorText: errorText,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                      ),
+                      onChanged: (val) {
+                        setDialogState(() {
+                          usingCustom = val.trim().isNotEmpty;
+                          errorText = null;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Stay in the app until the timer ends to auto-approve this task.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                SizedBox(
+                  width: double.maxFinite,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () {
+                            if (usingCustom) {
+                              final mins = int.tryParse(
+                                customController.text.trim(),
+                              );
+                              if (mins == null || mins <= 0 || mins > 240) {
+                                setDialogState(() {
+                                  errorText = 'Enter 1 to 240 minutes';
+                                });
+                                return;
+                              }
+                              Navigator.pop(ctx, mins * 60);
+                            } else {
+                              Navigator.pop(ctx, selectedSeconds);
+                            }
+                          },
+                          child: Text(
+                            startButtonText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  //gamitin yung existing TakePictureScreen -> ConfirmProofScreen flow
   static void pickFromCamera(
     BuildContext context,
     String userUuid,
@@ -297,7 +495,7 @@ class QuickProofHelper {
   ) async {
     try {
       var cameras = await availableCameras();
-      if (cameras.isEmpty){
+      if (cameras.isEmpty) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('No camera available on this device.')),
@@ -307,34 +505,35 @@ class QuickProofHelper {
       }
 
       if (context.mounted == false) return;
-      var result = await Navigator.of(context, rootNavigator: true).push<dynamic>(
-        MaterialPageRoute(
-          builder: (context) => TakePictureScreen(camera: cameras.first),
-        ),
-      );
+      var result = await Navigator.of(context, rootNavigator: true)
+          .push<dynamic>(
+            MaterialPageRoute(
+              builder: (context) => TakePictureScreen(camera: cameras.first),
+            ),
+          );
 
-      if (result == null || context.mounted == false) return;
-
-      final defaultCaption = 'Here is my proof for ${selectedTask.title}';
-      if (result is ConfirmProofResult) {
-        openMultiBuddyDialog(
-          context: context,
-          userUuid: userUuid,
-          selectedTask: selectedTask,
-          imagePath: result.imagePath,
-          preselectedBuddyUuids: result.selectedBuddyUuids,
-          customProofText: result.caption.isNotEmpty
-              ? result.caption
-              : defaultCaption,
-        );
-      } else if (result is String) {
-        openMultiBuddyDialog(
-          context: context,
-          userUuid: userUuid,
-          selectedTask: selectedTask,
-          imagePath: result,
-          customProofText: defaultCaption,
-        );
+      if (result != null && context.mounted) {
+        final defaultCaption = 'Here is my proof for ${selectedTask.title}';
+        if (result is ConfirmProofResult) {
+          openMultiBuddyDialog(
+            context: context,
+            userUuid: userUuid,
+            selectedTask: selectedTask,
+            imagePath: result.imagePath,
+            preselectedBuddyUuids: result.selectedBuddyUuids,
+            customProofText: result.caption.isNotEmpty
+                ? result.caption
+                : defaultCaption,
+          );
+        } else if (result is String) {
+          openMultiBuddyDialog(
+            context: context,
+            userUuid: userUuid,
+            selectedTask: selectedTask,
+            imagePath: result,
+            customProofText: defaultCaption,
+          );
+        }
       }
     } catch (e) {
       if (context.mounted) {
@@ -372,15 +571,16 @@ class QuickProofHelper {
           )
           .toList();
 
-      var confirmed = await Navigator.of(context, rootNavigator: true).push<dynamic>(
-        MaterialPageRoute(
-          builder: (context) => ConfirmProofScreen(
-            imagePath: picked.path,
-            buddyOptions: buddyOptions,
-            initialCaption: defaultCaption,
-          ),
-        ),
-      );
+      var confirmed = await Navigator.of(context, rootNavigator: true)
+          .push<dynamic>(
+            MaterialPageRoute(
+              builder: (context) => ConfirmProofScreen(
+                imagePath: picked.path,
+                buddyOptions: buddyOptions,
+                initialCaption: defaultCaption,
+              ),
+            ),
+          );
 
       if (confirmed != null && context.mounted) {
         if (confirmed is ConfirmProofResult) {
@@ -430,7 +630,8 @@ class QuickProofHelper {
     List<String> selectedUuids = [];
     if (preselectedBuddyUuids != null && preselectedBuddyUuids.isNotEmpty) {
       selectedUuids.addAll(preselectedBuddyUuids);
-    } else if (preselectedBuddyUuid != null && preselectedBuddyUuid.isNotEmpty) {
+    } else if (preselectedBuddyUuid != null &&
+        preselectedBuddyUuid.isNotEmpty) {
       selectedUuids.add(preselectedBuddyUuid);
     } else {
       for (var f in friends) {
@@ -448,7 +649,7 @@ class QuickProofHelper {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             bool allChecked = false;
-            if (friends.isNotEmpty && selectedUuids.length == friends.length){
+            if (friends.isNotEmpty && selectedUuids.length == friends.length) {
               allChecked = true;
             }
 
@@ -483,14 +684,16 @@ class QuickProofHelper {
                   Divider(),
                   ConstrainedBox(
                     constraints: BoxConstraints(
-                      maxHeight: (MediaQuery.sizeOf(dialogContext).height)*0.25,
+                      maxHeight: (MediaQuery.sizeOf(context).height) * 0.25,
                     ),
                     child: ListView.builder(
                       shrinkWrap: true,
                       itemCount: friends.length,
                       itemBuilder: (context, index) {
                         var friend = friends[index];
-                        bool isChecked = selectedUuids.contains(friend.friendUuid);
+                        bool isChecked = selectedUuids.contains(
+                          friend.friendUuid,
+                        );
 
                         return CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
@@ -499,8 +702,9 @@ class QuickProofHelper {
                           activeColor: Colors.deepOrange,
                           onChanged: (val) {
                             setDialogState(() {
-                              if (val == true){
-                                if (selectedUuids.contains(friend.friendUuid) == false) {
+                              if (val == true) {
+                                if (selectedUuids.contains(friend.friendUuid) ==
+                                    false) {
                                   selectedUuids.add(friend.friendUuid);
                                 }
                               } else {
@@ -525,9 +729,14 @@ class QuickProofHelper {
                   children: [
                     Text(
                       'Task: ${selectedTask.title}',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
-                    SizedBox(height: (MediaQuery.sizeOf(dialogContext).height)*0.01),
+                    SizedBox(
+                      height: (MediaQuery.sizeOf(context).height) * 0.01,
+                    ),
                     friendsArea,
                   ],
                 ),
@@ -552,7 +761,9 @@ class QuickProofHelper {
                           if (selectedUuids.isEmpty) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(
-                                content: Text('Pick at least 1 buddy to send your proof!'),
+                                content: Text(
+                                  'Pick at least 1 buddy to send your proof!',
+                                ),
                               ),
                             );
                             return;
@@ -572,7 +783,8 @@ class QuickProofHelper {
                             );
 
                             //using yung na-edit na proof text kung meron
-                            var proofText = (customProofText != null &&
+                            var proofText =
+                                (customProofText != null &&
                                     customProofText.trim().isNotEmpty)
                                 ? customProofText.trim()
                                 : 'Here is my proof for ${selectedTask.title}';
@@ -593,8 +805,10 @@ class QuickProofHelper {
                             }
 
                             final messenger = ScaffoldMessenger.of(ctx);
-                            final dialogNav =
-                                Navigator.of(ctx, rootNavigator: true);
+                            final dialogNav = Navigator.of(
+                              ctx,
+                              rootNavigator: true,
+                            );
 
                             if (dialogNav.canPop()) {
                               dialogNav.pop();
@@ -613,7 +827,12 @@ class QuickProofHelper {
                               });
                               ScaffoldMessenger.of(ctx).showSnackBar(
                                 SnackBar(
-                                  content: Text(e.toString().replaceFirst('Exception: ', '')),
+                                  content: Text(
+                                    e.toString().replaceFirst(
+                                      'Exception: ',
+                                      '',
+                                    ),
+                                  ),
                                 ),
                               );
                             }
