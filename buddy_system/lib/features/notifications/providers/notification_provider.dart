@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../models/app_notification.dart';
-import '../../chat/services/streak_proof_service.dart';
+import '../../proof/services/streak_proof_service.dart';
 import '../../friends/services/api_friends_service.dart';
 import '../services/local_notification_service.dart';
 

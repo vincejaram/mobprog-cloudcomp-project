@@ -1,4 +1,4 @@
-import 'package:buddy_system/features/camera_proof/screens/focus_timer_screen.dart';
+import 'package:buddy_system/features/proof/screens/focus_timer_screen.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -8,7 +8,7 @@ import '../../../core/services/world_time_service.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../friends/providers/friends_provider.dart';
-import '../../chat/services/streak_proof_service.dart';
+import '../services/streak_proof_service.dart';
 import '../../tasks/services/tasks_service.dart';
 import '../screens/confirm_proof_screen.dart';
 import '../screens/take_picture_screen.dart';
@@ -197,7 +197,7 @@ class QuickProofHelper {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: () => Navigator.of(ctx, rootNavigator: true).pop(),
               child: Text('Cancel'),
             ),
           ],
@@ -263,12 +263,12 @@ class QuickProofHelper {
                 title: Text('In-App Focus Timer'),
                 subtitle: Text(
                   hasPresetTag
-                      ? 'Locked ${selectedTask.timerMinutes}-minute timer (auto-approves)'
-                      : 'Choose preset duration (auto-approves)',
+                      ? 'Locked ${selectedTask.timerMinutes}-minute timer (for buddy approval)'
+                      : 'Choose preset duration (for buddy approval)',
                 ),
                 onTap: () {
-                  Navigator.pop(ctx);
-                  startFocusTimerFlow(context, userUuid, selectedTask);
+                  Navigator.of(ctx, rootNavigator: true).pop();
+                  startFocusTimerFlow(rootContext, userUuid, selectedTask);
                 },
               ),
             ],
@@ -291,12 +291,13 @@ class QuickProofHelper {
     String userUuid,
     UserTask selectedTask,
   ) async {
-    final friendsProvider = context.read<FriendsProvider>();
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
+    final friendsProvider = rootContext.read<FriendsProvider>();
     if (friendsProvider.acceptedFriends.isEmpty &&
         !friendsProvider.isLoadingFriends) {
       await friendsProvider.loadFriends(userUuid);
     }
-    if (!context.mounted) return;
+    if (!rootContext.mounted) return;
 
     final buddyUuids = friendsProvider.acceptedFriends
         .map((f) => f.friendUuid)
@@ -304,7 +305,7 @@ class QuickProofHelper {
         .toList();
 
     if (buddyUuids.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of(rootContext).showSnackBar(
         const SnackBar(
           content: Text(
             'Add at least 1 accepted buddy first to send timer proof!',
@@ -313,15 +314,21 @@ class QuickProofHelper {
       );
       return;
     }
+
     int? chosenSeconds =
         (selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0)
         ? selectedTask.timerMinutes! * 60
         : null;
 
-    chosenSeconds ??= await showTimerPresetDialog(context, selectedTask.title);
-    if (chosenSeconds == null || chosenSeconds <= 0 || !context.mounted) return;
+    chosenSeconds ??= await showTimerPresetDialog(
+      rootContext,
+      selectedTask.title,
+    );
+    if (chosenSeconds == null || chosenSeconds <= 0 || !rootContext.mounted) {
+      return;
+    }
 
-    await Navigator.of(context).push<bool>(
+    await Navigator.of(rootContext, rootNavigator: true).push<bool>(
       MaterialPageRoute(
         builder: (_) => FocusTimerScreen(
           userUuid: userUuid,
@@ -340,6 +347,7 @@ class QuickProofHelper {
     BuildContext context,
     String taskTitle,
   ) {
+    final rootContext = Navigator.of(context, rootNavigator: true).context;
     int selectedSeconds = 25 * 60;
     bool usingCustom = false;
     final customController = TextEditingController();
@@ -354,10 +362,11 @@ class QuickProofHelper {
     ];
 
     return showDialog<int>(
-      context: context,
+      context: rootContext,
+      useRootNavigator: true,
       builder: (ctx) {
         return StatefulBuilder(
-          builder: (context, setDialogState) {
+          builder: (dialogCtx, setDialogState) {
             final startButtonText = usingCustom
                 ? 'Start (${int.tryParse(customController.text.trim()) ?? 0}m)'
                 : selectedSeconds < 60
@@ -426,7 +435,7 @@ class QuickProofHelper {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Stay in the app until the timer ends to auto-approve this task.',
+                      'Stay in the app until the timer ends to send your proof for buddy approval.',
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.grey.shade600,
@@ -442,7 +451,8 @@ class QuickProofHelper {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => Navigator.pop(ctx),
+                          onPressed: () =>
+                              Navigator.of(ctx, rootNavigator: true).pop(),
                           child: const Text('Cancel'),
                         ),
                       ),
@@ -464,9 +474,15 @@ class QuickProofHelper {
                                 });
                                 return;
                               }
-                              Navigator.pop(ctx, mins * 60);
+                              Navigator.of(
+                                ctx,
+                                rootNavigator: true,
+                              ).pop(mins * 60);
                             } else {
-                              Navigator.pop(ctx, selectedSeconds);
+                              Navigator.of(
+                                ctx,
+                                rootNavigator: true,
+                              ).pop(selectedSeconds);
                             }
                           },
                           child: Text(

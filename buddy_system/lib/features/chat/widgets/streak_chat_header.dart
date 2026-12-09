@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../models/chat.dart';
-import '../services/streak_proof_service.dart';
+import '../../proof/services/streak_proof_service.dart';
 
 class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
   final StreakChatRoom chatRoom;

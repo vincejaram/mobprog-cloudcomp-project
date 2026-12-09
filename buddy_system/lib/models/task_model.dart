@@ -30,7 +30,7 @@ class TaskModel {
   bool get isStepTask => stepGoal != null && stepGoal! > 0;
   bool get isTimerTask => timerMinutes != null && timerMinutes! > 0;
 
-  // clean description without the internal [steps:XXXX] marker
+  // clean description without the internal [steps:XXXX] or [timer:XX] markers
   String get cleanDescription {
     return description
         .replaceAll(RegExp(r'\[steps:\d+\]'), '')
@@ -108,6 +108,7 @@ class TaskModel {
       isCompleted: parsedCompleted,
       createdAt: json['createdAt']?.toString() ?? '',
       stepGoal: extractStepGoal(json),
+      timerMinutes: extractTimerMinutes(json),
     );
   }
 

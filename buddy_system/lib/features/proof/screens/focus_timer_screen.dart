@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/widgets/app_feedback.dart';
 import '../../../models/chat.dart';
-import '../../chat/services/streak_proof_service.dart';
+import '../services/streak_proof_service.dart';
 
 enum FocusTimerStatus { running, gracePeriod, completed, failed }
 
@@ -51,6 +51,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
   bool _isSubmittingProof = false;
   bool _proofSubmitted = false;
   String? _submitError;
+  final Set<String> _sentBuddyUuids = {};
 
   String get _durationLabel {
     if (_totalSeconds < 60) {
@@ -165,7 +166,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
           });
           AppSnackBar.showSuccess(
             context,
-            'Welcome back! Timer resumed within 5-sec grace period.',
+            'Welcome back! Timer resumed within ${widget.gracePeriodSeconds}-sec grace period.',
           );
         }
       }
@@ -192,6 +193,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
       _status = FocusTimerStatus.running;
       _submitError = null;
       _proofSubmitted = false;
+      _sentBuddyUuids.clear();
     });
     _startCountdown();
   }
@@ -204,26 +206,32 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
     });
 
     try {
-      await _streakService.autoApproveTask(
-        uuid: widget.userUuid,
-        taskId: widget.taskId,
-      );
+      final validBuddies = widget.targetBuddyUuids
+          .where((id) => id.isNotEmpty && id != widget.userUuid)
+          .toList();
+
+      if (validBuddies.isEmpty) {
+        throw Exception('No accepted buddy found to send timer proof.');
+      }
 
       final proofText =
-          'Completed $_durationLabel Focus Timer for "${widget.taskTitle}" (Auto-Approved)';
+          'Completed $_durationLabel Focus Timer for "${widget.taskTitle}"';
 
-      for (final buddyUuid in widget.targetBuddyUuids) {
-        if (buddyUuid.isEmpty || buddyUuid == widget.userUuid) continue;
+      for (final buddyUuid in validBuddies) {
+        if (_sentBuddyUuids.contains(buddyUuid)) {
+          continue;
+        }
         await _streakService.sendStreakMessage(
           senderUuid: widget.userUuid,
           buddyUuid: buddyUuid,
           messageText: proofText,
-          messageType: 'proof_approved',
+          messageType: 'proof_pending',
           taskId: widget.taskId,
           taskCategory: widget.taskCategory,
           taskTitle: widget.taskTitle,
-          proofStatus: ProofStatus.approved,
+          proofStatus: ProofStatus.pending,
         );
+        _sentBuddyUuids.add(buddyUuid);
       }
 
       if (!mounted) return;
@@ -233,7 +241,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
       });
       AppSnackBar.showSuccess(
         context,
-        'Focus session complete! Proof auto-approved.',
+        'Focus session complete! Proof sent for buddy approval.',
       );
     } catch (e) {
       if (!mounted) return;
@@ -377,14 +385,14 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                       color: accent,
                       icon: Icons.check_circle_rounded,
                       text:
-                          'Session complete! Proof auto-approved and sent to ${widget.targetBuddyUuids.length} buddy(s).',
+                          'Session complete! Proof sent to ${_sentBuddyUuids.length} buddy(s) for approval.',
                     ),
                   if (_status == FocusTimerStatus.completed &&
                       _submitError != null)
                     _statusBanner(
                       color: Colors.redAccent,
                       icon: Icons.cloud_off_rounded,
-                      text: 'Auto-approval failed: $_submitError',
+                      text: 'Failed to send proof: $_submitError',
                     ),
 
                   const Spacer(),
@@ -535,9 +543,9 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                               ),
                         label: Text(
                           _isSubmittingProof
-                              ? 'Submitting Proof...'
+                              ? 'Sending Proof...'
                               : _submitError != null
-                              ? 'Retry Auto-Approval'
+                              ? 'Retry Sending Proof'
                               : 'Done',
                         ),
                         style: FilledButton.styleFrom(

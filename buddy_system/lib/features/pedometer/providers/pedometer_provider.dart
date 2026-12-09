@@ -10,7 +10,7 @@ import '../../../config/app_config.dart';
 import '../../../core/services/world_time_service.dart';
 import '../../../models/chat.dart';
 import '../../../models/task_model.dart';
-import '../../chat/services/streak_proof_service.dart';
+import '../../proof/services/streak_proof_service.dart';
 import '../../friends/services/api_friends_service.dart';
 import '../../tasks/services/tasks_service.dart';
 

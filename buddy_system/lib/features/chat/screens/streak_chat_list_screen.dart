@@ -6,7 +6,7 @@ import '../../../core/widgets/user_avatar.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../friends/providers/friends_provider.dart';
-import '../services/streak_proof_service.dart';
+import '../../proof/services/streak_proof_service.dart';
 import 'streak_chat_screen.dart';
 
 class StreakChatListScreen extends StatefulWidget {
