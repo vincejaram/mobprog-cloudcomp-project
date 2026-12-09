@@ -17,7 +17,7 @@ class AppLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final secoundaryTextColor = theme.brightness == Brightness.dark
+    final secondaryTextColor = theme.brightness == Brightness.dark
         ? AppColors.darkTextSec
         : AppColors.lightTextSec;
 
@@ -36,7 +36,7 @@ class AppLogo extends StatelessWidget {
         if (showText) ...[
           const SizedBox(height: AppSpacing.md),
           Text(
-            'BuddySytem',
+            'BuddySystem',
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
               letterSpacing: -0.5,
@@ -49,7 +49,7 @@ class AppLogo extends StatelessWidget {
             'Stay Accountable. Build Habits. Keep Your Streak Alive.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: secoundaryTextColor,
+              color: secondaryTextColor,
               height: 1.4,
             ),
           ),

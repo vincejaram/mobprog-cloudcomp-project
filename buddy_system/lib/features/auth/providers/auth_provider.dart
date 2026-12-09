@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/services/email_validation_service.dart';
 import '../../../models/auth_result.dart';
 import '../../../models/user_model.dart';
 import '../services/auth_service.dart';
@@ -42,6 +43,17 @@ class AuthProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
+    //if email nilagay sa login field, validate muna para ma-block fake emails
+    if (username.contains('@')) {
+      var emailCheck = await EmailValidationService.validateEmailAddress(username);
+      if (!emailCheck.isValid) {
+        _isLoading = false;
+        _errorMessage = emailCheck.message;
+        notifyListeners();
+        return AuthResult.failure(emailCheck.message);
+      }
+    }
+
     final result = await _authService.login(
       username: username,
       password: password,
@@ -72,6 +84,15 @@ class AuthProvider extends ChangeNotifier {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
+
+    //check using dns mx + disify kung disposable o invalid domain yung email
+    var emailCheck = await EmailValidationService.validateEmailAddress(email);
+    if (!emailCheck.isValid) {
+      _isLoading = false;
+      _errorMessage = emailCheck.message;
+      notifyListeners();
+      return AuthResult.failure(emailCheck.message);
+    }
 
     final result = await _authService.register(
       username: username,

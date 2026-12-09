@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import boto3
@@ -41,12 +41,16 @@ def apply_freeze(uuid):
         })
 
     current_streak = int(item.get("currentStreak", 0))
-    freeze_balance = int(item.get("freezeBalance", 1))
+    freeze_balance = int(item.get("freezeBalance", 0))
     last_completed = item.get("lastCompletedDate")
 
-    if current_streak <= 0 or not last_completed:
+    # A streak must already be active.
+    if current_streak <= 0:
         return response(400, {
-            "message": "There is no active streak to protect."
+            "message": (
+                "Freeze is unavailable until the streak "
+                "has been activated."
+            )
         })
 
     if freeze_balance <= 0:
@@ -54,14 +58,23 @@ def apply_freeze(uuid):
             "message": "No streak freezes available."
         })
 
+    if not last_completed:
+        return response(400, {
+            "message": "There is no active streak to protect."
+        })
+
     if last_completed != expected_last_completed.isoformat():
         return response(400, {
-            "message": "Freeze is only applicable when yesterday was missed."
+            "message": (
+                "Freeze is only applicable when yesterday "
+                "was missed and today's completion has not "
+                "already been recorded."
+            )
         })
 
     missed_date_str = missed_date.isoformat()
 
-    freeze_history = item.get("freezeHistory", [])
+    freeze_history = list(item.get("freezeHistory", []))
 
     if missed_date_str in freeze_history:
         return response(400, {
@@ -100,8 +113,12 @@ def apply_freeze(uuid):
     except ClientError as error:
         if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
             return response(409, {
-                "message": "The streak record changed during this request. Please refresh and retry."
+                "message": (
+                    "The streak record changed during this request. "
+                    "Please refresh and retry."
+                )
             })
+
         raise
 
     return response(200, {
@@ -125,6 +142,11 @@ def lambda_handler(event, context):
         if method == "OPTIONS":
             return response(200, {
                 "message": "CORS preflight successful."
+            })
+
+        if method != "POST":
+            return response(405, {
+                "error": "Method not allowed. Use POST."
             })
 
         body = event.get("body") or {}

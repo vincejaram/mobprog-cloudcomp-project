@@ -1,6 +1,6 @@
 import json
 import os
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import boto3
@@ -9,6 +9,9 @@ from botocore.exceptions import ClientError
 
 TABLE_NAME = os.environ["TABLE_NAME"]
 TIMEZONE = ZoneInfo("Asia/Manila")
+
+MAX_FREEZES = 2
+MAX_RESTORES = 1
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(TABLE_NAME)
@@ -28,22 +31,61 @@ def response(status_code, body):
 
 
 def award_milestone_rewards(item, old_streak, new_streak):
-    old_milestones = old_streak // 7
-    new_milestones = new_streak // 7
+    """
+    Milestone 1 = Freeze
+    Milestone 2 = Restore
+    Milestone 3 = Freeze
+    Milestone 4 = Restore
+    """
 
-    if new_milestones > old_milestones:
-        item["freezeBalance"] = min(
-            1, int(item.get("freezeBalance", 1)) + 1
+    claimed = set(int(x) for x in item.get("rewardMilestones", []))
+
+    old_milestone = old_streak // 7
+    new_milestone = new_streak // 7
+
+    for milestone in range(old_milestone + 1, new_milestone + 1):
+        if milestone in claimed:
+            continue
+
+        if milestone % 2 == 1:
+            balance = int(item.get("freezeBalance", 0))
+
+            if balance < MAX_FREEZES:
+                item["freezeBalance"] = balance + 1
+
+            reward = "freeze"
+
+        else:
+            balance = int(item.get("restoreBalance", 0))
+
+            if balance < MAX_RESTORES:
+                item["restoreBalance"] = balance + 1
+
+            reward = "restore"
+
+        claimed.add(milestone)
+
+        print(
+            "Milestone processed:",
+            milestone,
+            "Reward:",
+            reward,
+            "Inventory:",
+            item.get("freezeBalance", 0),
+            item.get("restoreBalance", 0)
         )
-        item["restoreBalance"] = min(
-            1, int(item.get("restoreBalance", 1)) + 1
-        )
+
+    item["rewardMilestones"] = sorted(claimed)
 
 
 def apply_restore(uuid):
     today = datetime.now(TIMEZONE).date()
     missed_date = today - timedelta(days=1)
     expected_last_completed = today - timedelta(days=2)
+
+    today_str = today.isoformat()
+    missed_date_str = missed_date.isoformat()
+    expected_last_str = expected_last_completed.isoformat()
 
     result = table.get_item(Key={"uuid": uuid})
     item = result.get("Item")
@@ -53,7 +95,8 @@ def apply_restore(uuid):
             "message": "No streak record found."
         })
 
-    restore_balance = int(item.get("restoreBalance", 1))
+    current_streak = int(item.get("currentStreak", 0))
+    restore_balance = int(item.get("restoreBalance", 0))
     last_completed = item.get("lastCompletedDate")
 
     if restore_balance <= 0:
@@ -61,15 +104,24 @@ def apply_restore(uuid):
             "message": "No streak restores available."
         })
 
+    # Restore is not available during the initial qualification period.
+    broken_streak = int(item.get("brokenStreak", 0))
+
+    if current_streak <= 0 and broken_streak <= 0:
+        return response(400, {
+            "message": (
+                "Restore is unavailable until a streak has "
+                "been activated."
+            )
+        })
+
     if not last_completed:
         return response(400, {
             "message": "There is no streak available to restore."
         })
 
-    missed_date_str = missed_date.isoformat()
-    expected_last_str = expected_last_completed.isoformat()
-    restore_history = item.get("restoreHistory", [])
-    freeze_history = item.get("freezeHistory", [])
+    restore_history = list(item.get("restoreHistory", []))
+    freeze_history = list(item.get("freezeHistory", []))
 
     if missed_date_str in restore_history:
         return response(400, {
@@ -78,39 +130,45 @@ def apply_restore(uuid):
 
     if missed_date_str in freeze_history:
         return response(400, {
-            "message": "This missed date was already protected by a freeze."
+            "message": (
+                "This missed date was already protected by a freeze."
+            )
         })
 
-    # Case 1: Counter already reset the streak after today's completion.
+    # Case 1:
+    # Today's completion was already recorded by the Counter.
+    # Recover the previous streak and include the current day.
     broken_date = item.get("brokenDate")
     broken_last_date = item.get("brokenLastCompletedDate")
-    broken_streak = int(item.get("brokenStreak", 0))
 
     if (
         broken_date == missed_date_str
         and broken_last_date == expected_last_str
-        and last_completed == today.isoformat()
+        and last_completed == today_str
         and broken_streak > 0
     ):
         old_streak = broken_streak
         new_streak = broken_streak + 2
-        new_last_completed = today.isoformat()
+        new_last_completed = today_str
 
-    # Case 2: The streak has not yet been reset by today's completion.
-    elif last_completed == expected_last_str:
-        old_streak = int(item.get("currentStreak", 0))
-
-        if old_streak <= 0:
-            return response(400, {
-                "message": "There is no streak available to restore."
-            })
-
-        new_streak = old_streak + 1
+    # Case 2:
+    # Today's completion has not been recorded.
+    # Restore yesterday now; today's completion will add another day.
+    elif (
+        last_completed == expected_last_str
+        and current_streak > 0
+    ):
+        old_streak = current_streak
+        new_streak = current_streak + 1
         new_last_completed = missed_date_str
 
     else:
         return response(400, {
-            "message": "Restore is only applicable to a streak with yesterday as its single missed day."
+            "message": (
+                "Restore is only applicable to the immediately "
+                "preceding missed day of an active or recently "
+                "broken streak."
+            )
         })
 
     updated_history = list(restore_history)
@@ -128,13 +186,19 @@ def apply_restore(uuid):
         "lastCompletedDate": new_last_completed,
         "restoreHistory": updated_history,
         "streakStatus": "active",
+        "qualificationStreak": 3,
         "lastRestoreDate": missed_date_str,
         "updatedAt": datetime.now(TIMEZONE).isoformat()
     }
 
-    award_milestone_rewards(updated_item, old_streak, new_streak)
+    # A restored streak is active again.
+    award_milestone_rewards(
+        updated_item,
+        old_streak,
+        new_streak
+    )
 
-    # Remove the saved broken-streak snapshot after successful recovery.
+    # Remove the saved broken-streak snapshot after recovery.
     updated_item.pop("brokenStreak", None)
     updated_item.pop("brokenLastCompletedDate", None)
     updated_item.pop("brokenDate", None)
@@ -157,8 +221,12 @@ def apply_restore(uuid):
     except ClientError as error:
         if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
             return response(409, {
-                "message": "The streak record changed during this request. Please refresh and retry."
+                "message": (
+                    "The streak record changed during this request. "
+                    "Please refresh and retry."
+                )
             })
+
         raise
 
     return response(200, {
@@ -182,6 +250,11 @@ def lambda_handler(event, context):
         if method == "OPTIONS":
             return response(200, {
                 "message": "CORS preflight successful."
+            })
+
+        if method != "POST":
+            return response(405, {
+                "error": "Method not allowed. Use POST."
             })
 
         body = event.get("body") or {}

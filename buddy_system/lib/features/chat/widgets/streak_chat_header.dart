@@ -28,9 +28,11 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
       effectiveStreak = streakData!.currentStreak;
     }
 
+    int qualStreak = streakData?.qualificationStreak ?? effectiveStreak;
+
     //3 days muna bago  streak
     bool isUnlocked = false;
-    if (effectiveStreak >= 3){
+    if (effectiveStreak >= 3 || streakData?.streakStatus == 'active') {
       isUnlocked = true;
     }
 
@@ -43,8 +45,8 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
 
     //setting status text at kulay sa ilalim ng pangalan ng buddy
     Color streakColor = Colors.grey;
-    var statusText = 'Day $effectiveStreak/3 to start streak';
-    if (effectiveStreak == 0) {
+    var statusText = 'Day $qualStreak/3 to start streak';
+    if (qualStreak == 0) {
       statusText = '3 days to start streak';
     }
 
@@ -56,16 +58,21 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         streakColor = Colors.amber.shade700;
         statusText = 'Waiting for daily proofs';
       }
+    } else if ((streakData?.brokenStreak ?? 0) > 0) {
+      streakColor = Colors.teal;
+      statusText =
+          'Streak broken (${streakData!.brokenStreak}d) — Restore available';
     }
 
-    var streakCounterLabel = '🔥 $effectiveStreak/3';
+    var streakCounterLabel = '$qualStreak/3';
     if (isUnlocked == true){
-      streakCounterLabel = '🔥 $effectiveStreak';
+      streakCounterLabel = '$effectiveStreak';
     }
 
-    Color counterTextColor = Colors.grey;
+    //icon gamit instead of 🔥 emoji para mag-change color (grey pag inactive, amber/orange pag active)
+    Color fireIconColor = Colors.grey;
     if (isUnlocked == true) {
-      counterTextColor = streakColor;
+      fireIconColor = streakColor;
     }
 
     //disabled yung restore pag active pa or wala pang 3 days, ma-unlock lang pag nag-end na
@@ -81,9 +88,18 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
       restoreIconColor = Colors.teal;
     }
 
+    //disable streak freeze pag hindi pa active ang streak (wala pang 3 days) o ubos na freeze ofc
+    final bool canFreeze = isUnlocked && freezeBalance > 0;
+    final String freezeTooltip = !isUnlocked
+        ? 'Streak Freeze (unlocks once your 3-day streak is active)'
+        : freezeBalance <= 0
+            ? 'No Streak Freezes left'
+            : 'Streak Freeze ($freezeBalance left)';
+    final Color freezeIconColor = canFreeze ? Colors.lightBlue : Colors.grey;
+
     //disable muna freeze/restore buttons habang nag-loload pa api call
     VoidCallback? activeFreezeCallback;
-    if (isStreakActionLoading == false) {
+    if (isStreakActionLoading == false && canFreeze) {
       activeFreezeCallback = onFreezePressed;
     }
 
@@ -117,23 +133,34 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
         Center(
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              streakCounterLabel,
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: counterTextColor,
-                fontSize: 13,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.local_fire_department,
+                  size: 18,
+                  color: fireIconColor,
+                ),
+                SizedBox(width: 2),
+                Text(
+                  streakCounterLabel,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: fireIconColor,
+                    fontSize: 13,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
         IconButton(
           visualDensity: VisualDensity.compact,
-          tooltip: 'Streak Freeze ($freezeBalance left)',
+          tooltip: freezeTooltip,
           onPressed: activeFreezeCallback,
           icon: Badge(
             label: Text('$freezeBalance'),
-            child: Icon(Icons.ac_unit, size: 19, color: Colors.lightBlue),
+            child: Icon(Icons.ac_unit, size: 19, color: freezeIconColor),
           ),
         ),
         IconButton(

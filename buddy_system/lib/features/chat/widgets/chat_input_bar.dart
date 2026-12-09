@@ -1,18 +1,23 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import '../../../models/chat.dart';
 
 class ChatInputBar extends StatefulWidget {
   final List<UserTask> userTasks;
+  final Set<String> approvedTaskIdsForBuddy;
   final Function(String text) onSendText;
   final Function(UserTask selectedTask) onCameraProofTap;
+  final Function(UserTask selectedTask)? onGalleryProofTap;
   final Function(UserTask selectedTask)? onStepCounterProofTap;
   final Function(UserTask selectedTask)? onTimerProofTap;
 
   const ChatInputBar({
     super.key,
     required this.userTasks,
+    this.approvedTaskIdsForBuddy = const {},
     required this.onSendText,
     required this.onCameraProofTap,
+    this.onGalleryProofTap,
     this.onStepCounterProofTap,
     this.onTimerProofTap,
   });
@@ -38,8 +43,21 @@ class _ChatInputBarState extends State<ChatInputBar> {
     }
   }
 
-  //popup para pumili ng proof method (camera, step counter, or locked timer) after pumili ng task
-  void openProofMethodDialog(UserTask selectedTask) {
+  // check kung available/allowed yung camera sa device o browser
+  Future<bool> _isCameraAvailable() async {
+    try {
+      var cameras = await availableCameras();
+      return cameras.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  //popup para pumili ng proof method (naka-disable camera pag blocked sa browser/device)
+  Future<void> openProofMethodDialog(UserTask selectedTask) async {
+    var canUseCamera = await _isCameraAvailable();
+    if (mounted == false) return;
+
     showDialog(
       context: context,
       builder: (ctx) {
@@ -48,25 +66,35 @@ class _ChatInputBarState extends State<ChatInputBar> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              //option 1: camera photo proof
+              //option 1: camera photo proof (disabled pag blocked o walang camera)
               ListTile(
-                leading: Icon(Icons.camera_alt, color: Colors.deepOrange),
+                enabled: canUseCamera,
+                leading: Icon(
+                  canUseCamera ? Icons.camera_alt : Icons.no_photography_outlined,
+                  color: canUseCamera ? Colors.deepOrange : Colors.grey,
+                ),
                 title: Text('Camera Photo'),
-                subtitle: Text('Take a picture as proof'),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  widget.onCameraProofTap(selectedTask);
-                },
+                subtitle: Text(
+                  canUseCamera
+                      ? 'Take a picture as proof'
+                      : 'Camera blocked or unavailable',
+                ),
+                onTap: canUseCamera == false
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        widget.onCameraProofTap(selectedTask);
+                      },
               ),
-              //option 2: step counter proof (ginagawa pa rn)
+              //option 2: gallery upload proof
               ListTile(
-                leading: Icon(Icons.directions_walk, color: Colors.blue),
-                title: Text('Step Counter'),
-                subtitle: Text('Verify steps for physical activity'),
+                leading: Icon(Icons.photo_library, color: Colors.purple),
+                title: Text('Upload from Gallery'),
+                subtitle: Text('Pick an existing photo'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  if (widget.onStepCounterProofTap != null){
-                    widget.onStepCounterProofTap!(selectedTask);
+                  if (widget.onGalleryProofTap != null){
+                    widget.onGalleryProofTap!(selectedTask);
                   }
                 },
               ),
@@ -112,18 +140,26 @@ class _ChatInputBarState extends State<ChatInputBar> {
             itemCount: widget.userTasks.length,
             itemBuilder: (context, index) {
               var task = widget.userTasks[index];
+              //check icon and disabled tap lang kung approved na ng streakmate today
+              final isApproved =
+                  widget.approvedTaskIdsForBuddy.contains(task.taskId);
 
               return ListTile(
+                enabled: !isApproved,
                 leading: Icon(
-                  Icons.check_circle_outline,
-                  color: Colors.deepOrange,
+                  isApproved ? Icons.check_circle : Icons.radio_button_unchecked,
+                  color: isApproved ? Colors.green : Colors.deepOrange,
                 ),
                 title: Text(task.title),
-                subtitle: Text(task.category),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  openProofMethodDialog(task);
-                },
+                subtitle: Text(
+                  isApproved ? '${task.category} • Approved' : task.category,
+                ),
+                onTap: isApproved
+                    ? null
+                    : () {
+                        Navigator.pop(ctx);
+                        openProofMethodDialog(task);
+                      },
               );
             },
           );
@@ -155,7 +191,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
       color: Colors.white,
       child: Row(
         children: [
-          //proof button para pumili ng task + proof type (camera / steps / timer)
+          //proof button para pumili ng task + proof type (camera / gallery / timer)
           IconButton(
             icon: Icon(Icons.add_task, color: Colors.deepOrange),
             onPressed: () {
