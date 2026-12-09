@@ -11,6 +11,7 @@ headers = {
     "Access-Control-Allow-Methods": "OPTIONS,GET",
 }
 
+
 def build_pair_chat_id(user_a: str, user_b: str) -> str:
     ordered = sorted([user_a, user_b])
     return f"{ordered[0]}_{ordered[1]}"
@@ -64,6 +65,10 @@ def lambda_handler(event, context):
                 "messageType": item.get("messageType", "text"),
                 "streakSnapshot": int(item.get("streakSnapshot", 0)),
                 "createdAt": item.get("createdAt", ""),
+                "proofImageKey": item.get("proofImageKey", ""),
+                "taskId": item.get("taskId", ""),
+                "taskCategory": item.get("taskCategory", ""),
+                "taskTitle": item.get("taskTitle", ""),
             })
 
         return {

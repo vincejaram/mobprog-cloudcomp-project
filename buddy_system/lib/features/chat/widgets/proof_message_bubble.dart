@@ -10,6 +10,9 @@ class ProofMessageBubble extends StatelessWidget {
   final VoidCallback? onApprove;
   final VoidCallback? onReject;
 
+  static const String _s3BucketBaseUrl =
+      'https://buddysystem-proofs.s3.ap-southeast-2.amazonaws.com';
+
   const ProofMessageBubble({
     super.key,
     required this.message,
@@ -17,6 +20,32 @@ class ProofMessageBubble extends StatelessWidget {
     this.onApprove,
     this.onReject,
   });
+
+  String _formatBubbleTime(DateTime dt) {
+    final local = dt.toLocal();
+    int hour12 = local.hour % 12;
+    if (hour12 == 0) hour12 = 12;
+    final mins = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$mins$period';
+  }
+
+  String? _resolveNetworkImageUrl() {
+    if (message.imagePath != null &&
+        message.imagePath!.isNotEmpty &&
+        (kIsWeb || message.imagePath!.startsWith('http'))) {
+      return message.imagePath!;
+    }
+    final key = message.proofImageKey;
+    if (key != null && key.isNotEmpty) {
+      if (key.startsWith('http://') || key.startsWith('https://')) {
+        return key;
+      }
+      final cleanKey = key.startsWith('/') ? key.substring(1) : key;
+      return '$_s3BucketBaseUrl/$cleanKey';
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,55 +58,86 @@ class ProofMessageBubble extends StatelessWidget {
       bubbleColor = Colors.orange.shade100;
     }
 
-    //fallback box pag dummy proof lang at wala pang actual imagePath
-    Widget imageWidget = Container(
-      height: (MediaQuery.sizeOf(context).height)*0.15,
-      width: double.infinity,
-      color: Colors.grey.shade300,
-      child: Center(
-        child: Text('Dummy Proof Image'),
-      ),
-    );
+    Widget? imageWidget;
+    final networkUrl = _resolveNetworkImageUrl();
 
-    if (message.imagePath != null){
-      //pag web blob url Image.network gamit, pag mobile Image.file
-      if (kIsWeb == true) {
-        imageWidget = Image.network(
-          message.imagePath!,
-          height: (MediaQuery.sizeOf(context).height)*0.18,
+    if (networkUrl != null) {
+      imageWidget = ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.network(
+          networkUrl,
+          height: (MediaQuery.sizeOf(context).height) * 0.18,
           width: double.infinity,
           fit: BoxFit.cover,
-        );
-      } else {
-        imageWidget = Image.file(
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return Container(
+              height: (MediaQuery.sizeOf(context).height) * 0.18,
+              width: double.infinity,
+              color: Colors.black.withValues(alpha: 0.05),
+              child: const Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            );
+          },
+          errorBuilder: (_, _, _) => _buildStoredProofBadge(
+            icon: Icons.broken_image_outlined,
+            label: 'Proof photo unavailable',
+          ),
+        ),
+      );
+    } else if (!kIsWeb &&
+        message.imagePath != null &&
+        message.imagePath!.isNotEmpty) {
+      imageWidget = ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.file(
           File(message.imagePath!),
-          height: (MediaQuery.sizeOf(context).height)*0.18,
+          height: (MediaQuery.sizeOf(context).height) * 0.18,
           width: double.infinity,
           fit: BoxFit.cover,
-        );
-      }
+          errorBuilder: (_, _, _) => _buildStoredProofBadge(
+            icon: Icons.photo_library_outlined,
+            label: 'Photo proof submitted',
+          ),
+        ),
+      );
+    } else if (message.text.contains('Focus Timer')) {
+      imageWidget = _buildStoredProofBadge(
+        icon: Icons.timer_outlined,
+        label: 'Focus Timer proof',
+      );
     }
 
     //show lang task category/title + image pag proof message (not normal text)
-    Widget proofHeaderWidget = SizedBox.shrink();
+    Widget proofHeaderWidget = const SizedBox.shrink();
     if (message.proofStatus != ProofStatus.none) {
+      final categoryLabel = message.taskCategory ?? 'Task';
+      final titleLabel = message.taskTitle ?? '';
       proofHeaderWidget = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            '${message.taskCategory} - ${message.taskTitle}',
-            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-          ),
-          SizedBox(height: (MediaQuery.sizeOf(context).height)*0.01),
-          imageWidget,
-          SizedBox(height: (MediaQuery.sizeOf(context).height)*0.01),
+          if (titleLabel.isNotEmpty)
+            Text(
+              '$categoryLabel -$titleLabel',
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            ),
+          if (imageWidget != null) ...[
+            SizedBox(height: (MediaQuery.sizeOf(context).height) * 0.01),
+            imageWidget,
+          ],
+          SizedBox(height: (MediaQuery.sizeOf(context).height) * 0.01),
         ],
       );
     }
 
-    Widget statusSectionWidget = SizedBox.shrink();
-    if (message.proofStatus != ProofStatus.none){
-      Widget statusActionWidget = Text(
+    Widget statusSectionWidget = const SizedBox.shrink();
+    if (message.proofStatus != ProofStatus.none) {
+      Widget statusActionWidget = const Text(
         'Status: Waiting for buddy...',
         style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold),
       );
@@ -95,29 +155,29 @@ class ProofMessageBubble extends StatelessWidget {
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.red,
-                  minimumSize: Size(0, 38),
-                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
-                child: Text(
+                child: const Text(
                   'Reject',
                   style: TextStyle(color: Colors.white),
                 ),
               ),
             ),
-            SizedBox(width: (MediaQuery.sizeOf(context).width)*0.02),
+            SizedBox(width: (MediaQuery.sizeOf(context).width) * 0.02),
             Expanded(
               child: ElevatedButton(
                 onPressed: () {
-                  if (onApprove != null){
+                  if (onApprove != null) {
                     onApprove!();
                   }
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.green,
-                  minimumSize: Size(0, 38),
-                  padding: EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
                 ),
-                child: Text(
+                child: const Text(
                   'Approve',
                   style: TextStyle(color: Colors.white),
                 ),
@@ -126,12 +186,12 @@ class ProofMessageBubble extends StatelessWidget {
           ],
         );
       } else if (message.proofStatus == ProofStatus.approved) {
-        statusActionWidget = Text(
+        statusActionWidget = const Text(
           'Status: Approved!',
           style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold),
         );
-      } else if (message.proofStatus == ProofStatus.rejected){
-        statusActionWidget = Text(
+      } else if (message.proofStatus == ProofStatus.rejected) {
+        statusActionWidget = const Text(
           'Status: Rejected',
           style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
         );
@@ -140,7 +200,7 @@ class ProofMessageBubble extends StatelessWidget {
       statusSectionWidget = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Divider(),
+          const Divider(),
           statusActionWidget,
         ],
       );
@@ -149,8 +209,8 @@ class ProofMessageBubble extends StatelessWidget {
     return Align(
       alignment: bubbleAlign,
       child: Container(
-        margin: EdgeInsets.all(8.0),
-        padding: EdgeInsets.all(12.0),
+        margin: const EdgeInsets.all(8.0),
+        padding: const EdgeInsets.all(12.0),
         width: 260,
         decoration: BoxDecoration(
           color: bubbleColor,
@@ -162,8 +222,48 @@ class ProofMessageBubble extends StatelessWidget {
             proofHeaderWidget,
             Text(message.text),
             statusSectionWidget,
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                _formatBubbleTime(message.timestamp),
+                style: TextStyle(
+                  fontSize: 10,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildStoredProofBadge({
+    required IconData icon,
+    required String label,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: Colors.deepOrange),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

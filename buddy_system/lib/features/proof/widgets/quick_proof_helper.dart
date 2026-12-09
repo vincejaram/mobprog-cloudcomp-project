@@ -24,17 +24,77 @@ class QuickProofHelper {
     }
   }
 
-  //seeing kung approved na ng lahat ng accepted streakmates yung task for the day
-  static Future<Set<String>> _getTasksApprovedByAllStreakmates(
+  //kinukuha latest proof status ng current user para sa isang task sa chat nung buddy today
+  static ProofStatus _latestProofStatusForBuddyToday(
+    List<ChatMessage> msgs,
+    String userUuid,
+    String taskId,
+  ) {
+    final now = WorldTimeService.currentManilaTime;
+    for (int i = msgs.length - 1; i >= 0; i--) {
+      final m = msgs[i];
+      final isMine =
+          m.senderId == userUuid ||
+          m.senderId == DummyChatData.currentUserId;
+      final localTs = m.timestamp.toLocal();
+      final isToday =
+          localTs.year == now.year &&
+          localTs.month == now.month &&
+          localTs.day == now.day;
+      if (isMine &&
+          isToday &&
+          m.taskId == taskId &&
+          m.proofStatus != ProofStatus.none) {
+        return m.proofStatus;
+      }
+    }
+    return ProofStatus.none;
+  }
+
+  static bool _isTaskLockedForBuddyToday(
+    List<ChatMessage> msgs,
+    String userUuid,
+    String taskId,
+  ) {
+    final status = _latestProofStatusForBuddyToday(msgs, userUuid, taskId);
+    return status == ProofStatus.approved || status == ProofStatus.pending;
+  }
+
+  static Future<Set<String>> _getLockedBuddyUuidsForTask(
+    String userUuid,
+    List<String> buddyUuids,
+    String taskId,
+  ) async {
+    final lockedBuddies = <String>{};
+    if (buddyUuids.isEmpty) return lockedBuddies;
+
+    final service = StreakProofService();
+    for (final buddyUuid in buddyUuids) {
+      if (buddyUuid.isEmpty || buddyUuid == userUuid) continue;
+      try {
+        final msgs = await service.fetchStreakMessages(
+          userUuid: userUuid,
+          buddyUuid: buddyUuid,
+          limit: 30,
+        );
+        if (_isTaskLockedForBuddyToday(msgs, userUuid, taskId)) {
+          lockedBuddies.add(buddyUuid);
+        }
+      } catch (_) {}
+    }
+    return lockedBuddies;
+  }
+
+  //seeing kung approved o pending na sa lahat ng accepted streakmates yung task for the day
+  static Future<Set<String>> _getTasksLockedForAllStreakmates(
     String userUuid,
     List<String> buddyUuids,
     List<UserTask> tasks,
   ) async {
-    final approvedByAll = <String>{};
-    if (buddyUuids.isEmpty || tasks.isEmpty) return approvedByAll;
+    final lockedForAll = <String>{};
+    if (buddyUuids.isEmpty || tasks.isEmpty) return lockedForAll;
 
     final service = StreakProofService();
-    final now = WorldTimeService.currentManilaTime;
     final messagesByBuddy = <String, List<ChatMessage>>{};
 
     for (final buddyUuid in buddyUuids) {
@@ -49,33 +109,20 @@ class QuickProofHelper {
     }
 
     for (final task in tasks) {
-      var everyBuddyApproved = true;
+      var everyBuddyLocked = true;
       for (final buddyUuid in buddyUuids) {
         final msgs = messagesByBuddy[buddyUuid] ?? [];
-        final approvedForBuddy = msgs.any((m) {
-          final isMine =
-              m.senderId == userUuid ||
-              m.senderId == DummyChatData.currentUserId;
-          final isToday =
-              m.timestamp.year == now.year &&
-              m.timestamp.month == now.month &&
-              m.timestamp.day == now.day;
-          return isMine &&
-              isToday &&
-              m.taskId == task.taskId &&
-              m.proofStatus == ProofStatus.approved;
-        });
-        if (!approvedForBuddy) {
-          everyBuddyApproved = false;
+        if (!_isTaskLockedForBuddyToday(msgs, userUuid, task.taskId)) {
+          everyBuddyLocked = false;
           break;
         }
       }
-      if (everyBuddyApproved) {
-        approvedByAll.add(task.taskId);
+      if (everyBuddyLocked) {
+        lockedForAll.add(task.taskId);
       }
     }
 
-    return approvedByAll;
+    return lockedForAll;
   }
 
   //entry point para sa quick proof button sa home screen (or kahit saan)
@@ -114,12 +161,12 @@ class QuickProofHelper {
       tasks = DummyChatData.getDummyUserTasks();
     }
 
-    //para malaman kung aling tasks yung approved na ng lahat ng streakmates
+    //para malaman kung aling tasks yung approved o pending na sa lahat ng streakmates
     final buddyUuids = friendsProvider.acceptedFriends
         .map((f) => f.friendUuid)
         .where((id) => id.isNotEmpty && id != userUuid)
         .toList();
-    final approvedByAllTaskIds = await _getTasksApprovedByAllStreakmates(
+    final lockedForAllTaskIds = await _getTasksLockedForAllStreakmates(
       userUuid,
       buddyUuids,
       tasks,
@@ -130,7 +177,7 @@ class QuickProofHelper {
       context,
       userUuid,
       tasks,
-      approvedByAllTaskIds: approvedByAllTaskIds,
+      lockedForAllTaskIds: lockedForAllTaskIds,
     );
   }
 
@@ -139,7 +186,7 @@ class QuickProofHelper {
     BuildContext context,
     String userUuid,
     List<UserTask> tasks, {
-    Set<String> approvedByAllTaskIds = const {},
+    Set<String> lockedForAllTaskIds = const {},
   }) {
     final rootContext = Navigator.of(context, rootNavigator: true).context;
 
@@ -154,8 +201,7 @@ class QuickProofHelper {
             itemCount: tasks.length,
             itemBuilder: (itemCtx, index) {
               var task = tasks[index];
-              //check icon, disabled tap lang kung approved na ng lahat ng streakmates
-              final isApprovedByAll = approvedByAllTaskIds.contains(
+              final isLockedForAll = lockedForAllTaskIds.contains(
                 task.taskId,
               );
 
@@ -165,20 +211,20 @@ class QuickProofHelper {
                   : '';
 
               return ListTile(
-                enabled: !isApprovedByAll,
+                enabled: !isLockedForAll,
                 leading: Icon(
-                  isApprovedByAll
+                  isLockedForAll
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
-                  color: isApprovedByAll ? Colors.green : Colors.deepOrange,
+                  color: isLockedForAll ? Colors.green : Colors.deepOrange,
                 ),
                 title: Text(task.title),
                 subtitle: Text(
-                  isApprovedByAll
-                      ? '${task.category} • Approved by all streakmates'
+                  isLockedForAll
+                      ? '${task.category} • Sent/approved for all streakmates'
                       : '${task.category}$timerSuffix',
                 ),
-                onTap: isApprovedByAll
+                onTap: isLockedForAll
                     ? null
                     : () {
                         Navigator.of(ctx, rootNavigator: true).pop();
@@ -299,16 +345,39 @@ class QuickProofHelper {
     }
     if (!rootContext.mounted) return;
 
-    final buddyUuids = friendsProvider.acceptedFriends
+    final allBuddyUuids = friendsProvider.acceptedFriends
         .map((f) => f.friendUuid)
         .where((id) => id.isNotEmpty && id != userUuid)
         .toList();
 
-    if (buddyUuids.isEmpty) {
+    if (allBuddyUuids.isEmpty) {
       ScaffoldMessenger.of(rootContext).showSnackBar(
         const SnackBar(
           content: Text(
             'Add at least 1 accepted buddy first to send timer proof!',
+          ),
+        ),
+      );
+      return;
+    }
+
+    //send lang sa buddies kung saan hindi pa pending o approved ang task today
+    final lockedBuddies = await _getLockedBuddyUuidsForTask(
+      userUuid,
+      allBuddyUuids,
+      selectedTask.taskId,
+    );
+    if (!rootContext.mounted) return;
+
+    final eligibleBuddyUuids = allBuddyUuids
+        .where((id) => !lockedBuddies.contains(id))
+        .toList();
+
+    if (eligibleBuddyUuids.isEmpty) {
+      ScaffoldMessenger.of(rootContext).showSnackBar(
+        SnackBar(
+          content: Text(
+            '"${selectedTask.title}" is already pending or approved for all your buddies today!',
           ),
         ),
       );
@@ -337,7 +406,7 @@ class QuickProofHelper {
           taskCategory: selectedTask.category,
           durationMinutes: (chosenSeconds! / 60).ceil(),
           durationSeconds: chosenSeconds,
-          targetBuddyUuids: buddyUuids,
+          targetBuddyUuids: eligibleBuddyUuids,
         ),
       ),
     );
@@ -531,7 +600,7 @@ class QuickProofHelper {
       if (result != null && context.mounted) {
         final defaultCaption = 'Here is my proof for ${selectedTask.title}';
         if (result is ConfirmProofResult) {
-          openMultiBuddyDialog(
+          await openMultiBuddyDialog(
             context: context,
             userUuid: userUuid,
             selectedTask: selectedTask,
@@ -542,7 +611,7 @@ class QuickProofHelper {
                 : defaultCaption,
           );
         } else if (result is String) {
-          openMultiBuddyDialog(
+          await openMultiBuddyDialog(
             context: context,
             userUuid: userUuid,
             selectedTask: selectedTask,
@@ -574,15 +643,26 @@ class QuickProofHelper {
       );
       if (picked == null || context.mounted == false) return;
 
-      // diretso sa confirmproofscreen na may editable caption bago i-send
       final defaultCaption = 'Here is my proof for ${selectedTask.title}';
-      final buddyOptions = context
+      final accepted = context
           .read<FriendsProvider>()
           .acceptedFriends
+          .where((f) => f.friendUuid.isNotEmpty && f.friendUuid != userUuid)
+          .toList();
+
+      final lockedBuddies = await _getLockedBuddyUuidsForTask(
+        userUuid,
+        accepted.map((f) => f.friendUuid).toList(),
+        selectedTask.taskId,
+      );
+      if (!context.mounted) return;
+
+      final buddyOptions = accepted
           .map(
             (f) => ProofBuddyOption(
               buddyUuid: f.friendUuid,
               buddyName: f.friendUsername,
+              alreadyApprovedToday: lockedBuddies.contains(f.friendUuid),
             ),
           )
           .toList();
@@ -600,7 +680,7 @@ class QuickProofHelper {
 
       if (confirmed != null && context.mounted) {
         if (confirmed is ConfirmProofResult) {
-          openMultiBuddyDialog(
+          await openMultiBuddyDialog(
             context: context,
             userUuid: userUuid,
             selectedTask: selectedTask,
@@ -611,7 +691,7 @@ class QuickProofHelper {
                 : defaultCaption,
           );
         } else if (confirmed is String) {
-          openMultiBuddyDialog(
+          await openMultiBuddyDialog(
             context: context,
             userUuid: userUuid,
             selectedTask: selectedTask,
@@ -630,7 +710,7 @@ class QuickProofHelper {
   }
 
   //step 3: pili kung sinong buddies (or all) padadalhan
-  static void openMultiBuddyDialog({
+  static Future<void> openMultiBuddyDialog({
     required BuildContext context,
     required String userUuid,
     required UserTask selectedTask,
@@ -638,19 +718,38 @@ class QuickProofHelper {
     String? preselectedBuddyUuid,
     List<String>? preselectedBuddyUuids,
     String? customProofText,
-  }) {
+  }) async {
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     final rootContext = rootNavigator.context;
-    var friends = context.read<FriendsProvider>().acceptedFriends;
-    //list ng selected buddy uuids
+    var friends = context
+        .read<FriendsProvider>()
+        .acceptedFriends
+        .where((f) => f.friendUuid.isNotEmpty && f.friendUuid != userUuid)
+        .toList();
+
+    final lockedBuddies = await _getLockedBuddyUuidsForTask(
+      userUuid,
+      friends.map((f) => f.friendUuid).toList(),
+      selectedTask.taskId,
+    );
+    if (!rootContext.mounted) return;
+
+    final unlockedFriends = friends
+        .where((f) => !lockedBuddies.contains(f.friendUuid))
+        .toList();
+
+    //list ng selected buddy uuids (excluding locked buddies)
     List<String> selectedUuids = [];
     if (preselectedBuddyUuids != null && preselectedBuddyUuids.isNotEmpty) {
-      selectedUuids.addAll(preselectedBuddyUuids);
+      selectedUuids.addAll(
+        preselectedBuddyUuids.where((id) => !lockedBuddies.contains(id)),
+      );
     } else if (preselectedBuddyUuid != null &&
-        preselectedBuddyUuid.isNotEmpty) {
+        preselectedBuddyUuid.isNotEmpty &&
+        !lockedBuddies.contains(preselectedBuddyUuid)) {
       selectedUuids.add(preselectedBuddyUuid);
     } else {
-      for (var f in friends) {
+      for (var f in unlockedFriends) {
         selectedUuids.add(f.friendUuid);
       }
     }
@@ -665,7 +764,8 @@ class QuickProofHelper {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
             bool allChecked = false;
-            if (friends.isNotEmpty && selectedUuids.length == friends.length) {
+            if (unlockedFriends.isNotEmpty &&
+                selectedUuids.length == unlockedFriends.length) {
               allChecked = true;
             }
 
@@ -681,21 +781,23 @@ class QuickProofHelper {
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
-                      'Select All Buddies',
+                      'Select All Eligible Buddies',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     value: allChecked,
                     activeColor: Colors.deepOrange,
-                    onChanged: (val) {
-                      setDialogState(() {
-                        selectedUuids.clear();
-                        if (val == true) {
-                          for (var f in friends) {
-                            selectedUuids.add(f.friendUuid);
-                          }
-                        }
-                      });
-                    },
+                    onChanged: unlockedFriends.isEmpty
+                        ? null
+                        : (val) {
+                            setDialogState(() {
+                              selectedUuids.clear();
+                              if (val == true) {
+                                for (var f in unlockedFriends) {
+                                  selectedUuids.add(f.friendUuid);
+                                }
+                              }
+                            });
+                          },
                   ),
                   Divider(),
                   ConstrainedBox(
@@ -707,27 +809,42 @@ class QuickProofHelper {
                       itemCount: friends.length,
                       itemBuilder: (context, index) {
                         var friend = friends[index];
-                        bool isChecked = selectedUuids.contains(
+                        final isLockedForFriend = lockedBuddies.contains(
                           friend.friendUuid,
                         );
+                        bool isChecked =
+                            !isLockedForFriend &&
+                            selectedUuids.contains(friend.friendUuid);
 
                         return CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(friend.friendUsername),
+                          subtitle: isLockedForFriend
+                              ? const Text(
+                                  'Already pending or approved today',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.orange,
+                                  ),
+                                )
+                              : null,
                           value: isChecked,
                           activeColor: Colors.deepOrange,
-                          onChanged: (val) {
-                            setDialogState(() {
-                              if (val == true) {
-                                if (selectedUuids.contains(friend.friendUuid) ==
-                                    false) {
-                                  selectedUuids.add(friend.friendUuid);
-                                }
-                              } else {
-                                selectedUuids.remove(friend.friendUuid);
-                              }
-                            });
-                          },
+                          onChanged: isLockedForFriend
+                              ? null
+                              : (val) {
+                                  setDialogState(() {
+                                    if (val == true) {
+                                      if (!selectedUuids.contains(
+                                        friend.friendUuid,
+                                      )) {
+                                        selectedUuids.add(friend.friendUuid);
+                                      }
+                                    } else {
+                                      selectedUuids.remove(friend.friendUuid);
+                                    }
+                                  });
+                                },
                         );
                       },
                     ),
@@ -778,7 +895,7 @@ class QuickProofHelper {
                             ScaffoldMessenger.of(ctx).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Pick at least 1 buddy to send your proof!',
+                                  'Pick at least 1 eligible buddy to send your proof!',
                                 ),
                               ),
                             );

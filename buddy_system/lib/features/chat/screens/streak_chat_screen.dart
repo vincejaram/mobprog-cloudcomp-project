@@ -56,21 +56,93 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     return DummyChatData.currentUserId;
   }
 
+  //latest proof status ng specific task SA CHAT NA TO lang (by current user today)
+  ProofStatus _latestMyTaskProofStatusInChat(
+    List<ChatMessage> messages,
+    String taskId,
+  ) {
+    final now = WorldTimeService.currentManilaTime;
+    for (int i = messages.length - 1; i >= 0; i--) {
+      final m = messages[i];
+      final isMine =
+          m.senderId == currentUserUuid ||
+          m.senderId == DummyChatData.currentUserId;
+      final localTs = m.timestamp.toLocal();
+      final isSameDay =
+          localTs.year == now.year &&
+          localTs.month == now.month &&
+          localTs.day == now.day;
+
+      if (isMine &&
+          isSameDay &&
+          m.taskId == taskId &&
+          m.proofStatus != ProofStatus.none) {
+        return m.proofStatus;
+      }
+    }
+    return ProofStatus.none;
+  }
+
+  // true kung APPROVED or PENDING pa latest proof ng task sa specific chat
+  bool isTaskLockedInChat(List<ChatMessage> messages, String taskId) {
+    final status = _latestMyTaskProofStatusInChat(messages, taskId);
+    return status == ProofStatus.approved || status == ProofStatus.pending;
+  }
+
   Set<String> get _approvedTaskIdsInThisChat {
     final approvedIds = <String>{};
     for (final task in myDailyTasks) {
-      if (isTaskAlreadyApprovedToday(widget.chatRoom.messages, task.taskId)) {
+      if (_latestMyTaskProofStatusInChat(
+            widget.chatRoom.messages,
+            task.taskId,
+          ) ==
+          ProofStatus.approved) {
         approvedIds.add(task.taskId);
       }
     }
-    for (final msg in widget.chatRoom.messages) {
-      if (msg.taskId != null &&
-          msg.taskId!.isNotEmpty &&
-          msg.proofStatus == ProofStatus.approved) {
-        approvedIds.add(msg.taskId!);
+    return approvedIds;
+  }
+
+  Set<String> get _pendingTaskIdsInThisChat {
+    final pendingIds = <String>{};
+    for (final task in myDailyTasks) {
+      if (_latestMyTaskProofStatusInChat(
+            widget.chatRoom.messages,
+            task.taskId,
+          ) ==
+          ProofStatus.pending) {
+        pendingIds.add(task.taskId);
       }
     }
-    return approvedIds;
+    return pendingIds;
+  }
+
+  bool _blockIfAlreadyLockedInThisChat(UserTask selectedTask) {
+    final status = _latestMyTaskProofStatusInChat(
+      widget.chatRoom.messages,
+      selectedTask.taskId,
+    );
+    if (status == ProofStatus.approved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${widget.chatRoom.buddyName} already approved "${selectedTask.title}" today!',
+          ),
+        ),
+      );
+      return true;
+    }
+    if (status == ProofStatus.pending) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '"${selectedTask.title}" is still waiting for ${widget.chatRoom.buddyName}\'s approval!',
+          ),
+        ),
+      );
+      return true;
+    }
+    return false;
   }
 
   @override
@@ -309,34 +381,13 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  // check kung approved na today yung specific task sa list ng messages gamit Manila time
-  bool isTaskAlreadyApprovedToday(List<ChatMessage> messages, String taskId) {
-    var now = WorldTimeService.currentManilaTime;
-    for (var m in messages) {
-      bool isMine =
-          m.senderId == currentUserUuid ||
-          m.senderId == DummyChatData.currentUserId;
-      bool isSameDay =
-          m.timestamp.year == now.year &&
-          m.timestamp.month == now.month &&
-          m.timestamp.day == now.day;
-      if (isMine &&
-          isSameDay &&
-          m.taskId == taskId &&
-          m.proofStatus == ProofStatus.approved) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  //used para kunin list ng accepted buddies na pwede ring pag-sendan ng same proof (naka-disable pag approved na nila today)
+  //used para kunin list ng accepted buddies na pwede ring pag-sendan ng same proof (naka-disable pag pending o approved na sa chat nila today)
   Future<List<ProofBuddyOption>> buildBuddyOptions(String taskId) async {
     List<ProofBuddyOption> options = [
       ProofBuddyOption(
         buddyUuid: widget.chatRoom.buddyUuid,
         buddyName: widget.chatRoom.buddyName,
-        alreadyApprovedToday: isTaskAlreadyApprovedToday(
+        alreadyApprovedToday: isTaskLockedInChat(
           widget.chatRoom.messages,
           taskId,
         ),
@@ -346,15 +397,16 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     try {
       var friends = context.read<FriendsProvider>().acceptedFriends;
       for (var f in friends) {
-        if (f.friendUuid != widget.chatRoom.buddyUuid) {
-          bool approvedInOtherChat = false;
+        if (f.friendUuid != widget.chatRoom.buddyUuid &&
+            f.friendUuid != currentUserUuid) {
+          bool lockedInOtherChat = false;
           try {
             var otherMsgs = await streakProofService.fetchStreakMessages(
               userUuid: currentUserUuid,
               buddyUuid: f.friendUuid,
               limit: 25,
             );
-            approvedInOtherChat = isTaskAlreadyApprovedToday(otherMsgs, taskId);
+            lockedInOtherChat = isTaskLockedInChat(otherMsgs, taskId);
           } catch (_) {
             //ignore kung di ma-fetch yung ibang chat
           }
@@ -363,7 +415,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
             ProofBuddyOption(
               buddyUuid: f.friendUuid,
               buddyName: f.friendUsername,
-              alreadyApprovedToday: approvedInOtherChat,
+              alreadyApprovedToday: lockedInOtherChat,
             ),
           );
         }
@@ -376,22 +428,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   //open camera para mag-pic ng proof tas upload sa s3 at chat
   void takeProofPicture(UserTask selectedTask) async {
-    //bawal na mag-send ulit pag approved na ni buddy today yung task
-    if (isTaskAlreadyApprovedToday(
-      widget.chatRoom.messages,
-      selectedTask.taskId,
-    )) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${widget.chatRoom.buddyName} already approved "${selectedTask.title}" today!',
-          ),
-        ),
-      );
-      return;
-    }
+    if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
-    // kunin ang available camera kung null ang ipinasa mula sa chat list
+    // kunin available camera kung null pinasa from chat list
     CameraDescription? activeCamera = widget.camera;
     if (activeCamera == null) {
       try {
@@ -439,20 +478,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   //pili ng existing photo sa gallery tas pasa sa ConfirmProofScreen para ma-compress bago i-send
   void pickGalleryProof(UserTask selectedTask) async {
-    //bawal mag-send ulit pag approved na ni buddy today yung task
-    if (isTaskAlreadyApprovedToday(
-      widget.chatRoom.messages,
-      selectedTask.taskId,
-    )) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${widget.chatRoom.buddyName} already approved "${selectedTask.title}" today!',
-          ),
-        ),
-      );
-      return;
-    }
+    if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
     try {
       var picker = ImagePicker();
@@ -502,6 +528,8 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     List<String>? targetBuddyUuids,
     String? customProofText,
   }) async {
+    if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
+
     // using custom text kung na-edit ng user
     var proofText =
         (customProofText != null && customProofText.trim().isNotEmpty)
@@ -586,6 +614,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       );
     } catch (e) {
       if (mounted == false) return;
+      setState(() {
+        widget.chatRoom.messages.remove(proofMsg);
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
       );
@@ -593,19 +624,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
   }
 
   Future<void> openLockedTimerProof(UserTask selectedTask) async {
-    if (isTaskAlreadyApprovedToday(
-      widget.chatRoom.messages,
-      selectedTask.taskId,
-    )) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${widget.chatRoom.buddyName} already approved "${selectedTask.title}" today!',
-          ),
-        ),
-      );
-      return;
-    }
+    if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
     int? chosenSeconds =
         (selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0)
@@ -808,6 +827,30 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
+  // format date header sa pagitan ng mga araw sa chat
+  String _formatDateHeader(DateTime dt) {
+    final local = dt.toLocal();
+    final now = WorldTimeService.currentManilaTime;
+    final today = DateTime(now.year, now.month, now.day);
+    final msgDay = DateTime(local.year, local.month, local.day);
+    final diff = today.difference(msgDay).inDays;
+
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Yesterday';
+
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${months[local.month - 1]} ${local.day}, ${local.year}';
+  }
+
+  bool _isDifferentDay(DateTime a, DateTime b) {
+    final la = a.toLocal();
+    final lb = b.toLocal();
+    return la.year != lb.year || la.month != lb.month || la.day != lb.day;
+  }
+
   @override
   Widget build(BuildContext context) {
     //circle loading spinner
@@ -823,7 +866,13 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           isMe = true;
         }
 
-        return ProofMessageBubble(
+        bool showDateHeader = index == 0 ||
+            _isDifferentDay(
+              widget.chatRoom.messages[index - 1].timestamp,
+              currentMsg.timestamp,
+            );
+
+        final bubble = ProofMessageBubble(
           message: currentMsg,
           isMe: isMe,
           onApprove: () {
@@ -832,6 +881,32 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           onReject: () {
             handleApproval(currentMsg, false);
           },
+        );
+
+        if (!showDateHeader) return bubble;
+
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.grey.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _formatDateHeader(currentMsg.timestamp),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey,
+                  ),
+                ),
+              ),
+            ),
+            bubble,
+          ],
         );
       },
     );
@@ -865,6 +940,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           ChatInputBar(
             userTasks: myDailyTasks,
             approvedTaskIdsForBuddy: _approvedTaskIdsInThisChat,
+            pendingTaskIdsForBuddy: _pendingTaskIdsInThisChat,
             onSendText: sendText,
             onCameraProofTap: takeProofPicture,
             onGalleryProofTap: pickGalleryProof,

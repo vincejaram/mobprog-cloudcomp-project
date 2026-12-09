@@ -5,6 +5,7 @@ import '../../../models/chat.dart';
 class ChatInputBar extends StatefulWidget {
   final List<UserTask> userTasks;
   final Set<String> approvedTaskIdsForBuddy;
+  final Set<String> pendingTaskIdsForBuddy;
   final Function(String text) onSendText;
   final Function(UserTask selectedTask) onCameraProofTap;
   final Function(UserTask selectedTask)? onGalleryProofTap;
@@ -15,6 +16,7 @@ class ChatInputBar extends StatefulWidget {
     super.key,
     required this.userTasks,
     this.approvedTaskIdsForBuddy = const {},
+    this.pendingTaskIdsForBuddy = const {},
     required this.onSendText,
     required this.onCameraProofTap,
     this.onGalleryProofTap,
@@ -37,7 +39,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
 
   //send text pag may laman yung input box then clear lang
   void sendMessageText() {
-    if (_textController.text.isNotEmpty){
+    if (_textController.text.isNotEmpty) {
       widget.onSendText(_textController.text);
       _textController.clear();
     }
@@ -93,7 +95,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
                 subtitle: Text('Pick an existing photo'),
                 onTap: () {
                   Navigator.pop(ctx);
-                  if (widget.onGalleryProofTap != null){
+                  if (widget.onGalleryProofTap != null) {
                     widget.onGalleryProofTap!(selectedTask);
                   }
                 },
@@ -140,21 +142,33 @@ class _ChatInputBarState extends State<ChatInputBar> {
             itemCount: widget.userTasks.length,
             itemBuilder: (context, index) {
               var task = widget.userTasks[index];
-              //check icon and disabled tap lang kung approved na ng streakmate today
               final isApproved =
                   widget.approvedTaskIdsForBuddy.contains(task.taskId);
+              final isPending =
+                  !isApproved &&
+                  widget.pendingTaskIdsForBuddy.contains(task.taskId);
+              final isLocked = isApproved || isPending;
+
+              IconData statusIcon = Icons.radio_button_unchecked;
+              Color statusColor = Colors.deepOrange;
+              String subtitleText = task.category;
+
+              if (isApproved) {
+                statusIcon = Icons.check_circle;
+                statusColor = Colors.green;
+                subtitleText = '${task.category} • Approved';
+              } else if (isPending) {
+                statusIcon = Icons.hourglass_top_rounded;
+                statusColor = Colors.orange;
+                subtitleText = '${task.category} • Waiting for approval';
+              }
 
               return ListTile(
-                enabled: !isApproved,
-                leading: Icon(
-                  isApproved ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: isApproved ? Colors.green : Colors.deepOrange,
-                ),
+                enabled: !isLocked,
+                leading: Icon(statusIcon, color: statusColor),
                 title: Text(task.title),
-                subtitle: Text(
-                  isApproved ? '${task.category} • Approved' : task.category,
-                ),
-                onTap: isApproved
+                subtitle: Text(subtitleText),
+                onTap: isLocked
                     ? null
                     : () {
                         Navigator.pop(ctx);
@@ -187,7 +201,7 @@ class _ChatInputBarState extends State<ChatInputBar> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.all((MediaQuery.sizeOf(context).width)*0.02),
+      padding: EdgeInsets.all((MediaQuery.sizeOf(context).width) * 0.02),
       color: Colors.white,
       child: Row(
         children: [
