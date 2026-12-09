@@ -10,7 +10,10 @@ headers = {
     "Access-Control-Allow-Headers": "Content-Type,system-id,user-uuid",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "OPTIONS,POST",
-} 
+}
+
+PROOF_FIELDS = ("proofImageKey", "taskId", "taskCategory", "taskTitle")
+
 
 def build_pair_chat_id(user_a: str, user_b: str) -> str:
     ordered = sorted([user_a, user_b])
@@ -72,6 +75,11 @@ def lambda_handler(event, context):
         "streakSnapshot": streak_int,
         "createdAt": created_at,
     }
+
+    for field in PROOF_FIELDS:
+        val = body.get(field)
+        if val is not None and val != "":
+            item[field] = str(val)
 
     try:
         table.put_item(Item=item)

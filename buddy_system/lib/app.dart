@@ -124,7 +124,6 @@ class _BuddySystemAppState extends State<BuddySystemApp> {
           final isLoggedIn = context.watch<AuthProvider>().isAuthenticated;
           return isLoggedIn ? const HomeScreen() : const LoginScreen();
         },
-        AppRoutes.home: (_) => const HomeScreen(),
         AppRoutes.profile: (_) => const ProfileScreen(),
         AppRoutes.friends: (_) => const FriendsScreen(),
         AppRoutes.settings: (_) => const SettingsScreen(),

@@ -6,12 +6,14 @@ class UserTask {
   String category; // 'Work', 'School', 'Physical Activity', 'Others'
   String title;
   bool isCompletedToday;
+  final int? timerMinutes;
 
   UserTask({
     required this.taskId,
     required this.category,
     required this.title,
     this.isCompletedToday = false,
+    this.timerMinutes,
   });
 }
 

@@ -1,34 +1,55 @@
 import 'dart:async';
-import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:timezone/data/latest.dart' as tzdata;
+import 'package:timezone/timezone.dart' as tz;
+
+import '../../config/app_config.dart';
 
 class WorldTimeService {
-  static const String _manilaUrl =
-      'https://worldtimeapi.org/api/timezone/Asia/Manila';
+  static bool _isTzInitialized = false;
+  static late tz.Location _manilaLocation;
 
-  //sine-save offset between authoritative Manila time and local device clock
+  // Offset between authoritative AWS server time and local device clock
   static Duration _clockOffset = Duration.zero;
   static DateTime? _lastSyncDeviceTime;
 
-  //Nsynchronous getter for TaskModel n date checks gamit yung offset
-  static DateTime get currentManilaTime {
-    return DateTime.now().add(_clockOffset);
+  static void init() {
+    if (_isTzInitialized) return;
+    tzdata.initializeTimeZones();
+    _manilaLocation = tz.getLocation('Asia/Manila');
+    tz.setLocalLocation(_manilaLocation);
+    _isTzInitialized = true;
   }
 
-  //YYYY-MM-DD key sa Philippine time (UTC+8) para hindi madaya ng local clock
+  // Authoritative Manila TZDateTime (uses timezone package + anti-cheat server offset)
+  static tz.TZDateTime get currentManilaTime {
+    init();
+    final realUtc = DateTime.now().toUtc().add(_clockOffset);
+    return tz.TZDateTime.from(realUtc, _manilaLocation);
+  }
+
+  // Converts any stored UTC/local DateTime into Manila TZDateTime
+  static tz.TZDateTime toManila(DateTime dt) {
+    init();
+    return tz.TZDateTime.from(dt.toUtc(), _manilaLocation);
+  }
+
+  // YYYY-MM-DD key in Philippine time (Asia/Manila)
   static String get manilaTodayDateKey {
-    var nowPht = currentManilaTime;
-    var month = nowPht.month.toString().padLeft(2, '0');
-    var day = nowPht.day.toString().padLeft(2, '0');
+    final nowPht = currentManilaTime;
+    final month = nowPht.month.toString().padLeft(2, '0');
+    final day = nowPht.day.toString().padLeft(2, '0');
     return '${nowPht.year}-$month-$day';
   }
 
-  //fetching authoritative time from WorldTimeAPI (Asia/Manila) with 4s timeout + fallback
-  static Future<DateTime> fetchAuthoritativeManilaTime({
+  // Syncs _clockOffset against AWS API Gateway's Date header (replaces dead worldtimeapi.org)
+  static Future<tz.TZDateTime> fetchAuthoritativeManilaTime({
     bool forceRefresh = false,
   }) async {
+    init();
     if (!forceRefresh &&
         _lastSyncDeviceTime != null &&
         DateTime.now().difference(_lastSyncDeviceTime!).inMinutes < 5) {
@@ -36,33 +57,23 @@ class WorldTimeService {
     }
 
     try {
-      var response = await http
-          .get(Uri.parse(_manilaUrl))
+      final response = await http
+          .head(Uri.parse(AppConfig.baseUrl))
           .timeout(const Duration(seconds: 4));
 
-      if (response.statusCode == 200) {
-        var decoded = jsonDecode(response.body) as Map<String, dynamic>;
-        var unixSeconds = decoded['unixtime'];
+      final dateHeader = response.headers['date'];
+      if (dateHeader != null && dateHeader.isNotEmpty) {
+        final serverUtc = HttpDate.parse(dateHeader).toUtc();
+        final deviceUtcSnapshot = DateTime.now().toUtc();
 
-        if (unixSeconds is int) {
-          //parang getting UTC+8 (Manila) regardless of phone timezone setting
-          var utcNow = DateTime.fromMillisecondsSinceEpoch(
-            unixSeconds * 1000,
-            isUtc: true,
-          );
-          var manilaNow = utcNow.add(const Duration(hours: 8));
-          var localSnapshot = DateTime.now();
-
-          _clockOffset = manilaNow.difference(localSnapshot);
-          _lastSyncDeviceTime = localSnapshot;
-          return manilaNow;
-        }
+        _clockOffset = serverUtc.difference(deviceUtcSnapshot);
+        _lastSyncDeviceTime = DateTime.now();
+        return currentManilaTime;
       }
     } catch (e) {
-      debugPrint('WorldTimeAPI fallback to device clock: $e');
+      debugPrint('AWS server time sync fallback to device clock: $e');
     }
 
-    //fallback for device clock pag offline o timeout
-    return DateTime.now();
+    return currentManilaTime;
   }
 }

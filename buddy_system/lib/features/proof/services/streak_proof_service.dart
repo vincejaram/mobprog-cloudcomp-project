@@ -111,8 +111,8 @@ class StreakProofService {
   static const String streakCounterPath = '/streak_counter';
   static const String streakFreezePath = '/streak_freeze';
   static const String streakRestorePath = '/streak_restore';
-  static const String getStreakMessagePath = '/streak-messages';
-  static const String sendStreakMessagePath = '/streak-messages';
+  static const String getStreakMessagePath = '/streak-chats/messages';
+  static const String sendStreakMessagePath = '/streak-chats/messages';
 
   //pinagsasama yung dalwang uuid alphabetically para pareho chatId nila
   static String buildPairChatId(String userA, String userB) {
