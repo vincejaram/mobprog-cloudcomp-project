@@ -708,12 +708,24 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       }
 
       int latestStreak = widget.chatRoom.currentStreak;
-      if (currentUserUuid != DummyChatData.currentUserId) {
+      if (currentUserUuid != DummyChatData.currentUserId &&
+          isDummyMessage == false) {
+        final senderStreak = await streakProofService.recordCompletion(
+          uuid: msg.senderId,
+          buddyUuid: currentUserUuid,
+        );
+
         var updatedStreak = await streakProofService.recordCompletion(
           uuid: currentUserUuid,
           buddyUuid: widget.chatRoom.buddyUuid,
         );
         latestStreak = updatedStreak.currentStreak;
+
+        final myStreak = await streakProofService.fetchStreak(
+          currentUserUuid,
+          buddyUuid: widget.chatRoom.buddyUuid,
+        );
+        latestStreak = myStreak.currentStreak;
 
         if (mounted == false) return;
         setState(() {
@@ -734,16 +746,20 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         );
       }
 
-      if (mounted == false) return;
-      var streakMsg =
-          'Proof approved! ($latestStreak/3 days toward starting your streak)';
-      if (latestStreak >= 3) {
-        streakMsg = 'Proof approved! Streak is now $latestStreak days!';
-      }
+      // if (mounted == false) return;
+      // var streakMsg =
+      //     'Proof approved! ($latestStreak/3 days toward starting your streak)';
+      // if (latestStreak >= 3) {
+      //   streakMsg = 'Proof approved! Streak is now $latestStreak days!';
+      // }
 
+      if (mounted == false) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(streakMsg)),
+        SnackBar(
+          content: Text('Approved ${widget.chatRoom.buddyName}\'s proof!'),
+        ),
       );
+
     } catch (e) {
       if (mounted == false) return;
       ScaffoldMessenger.of(context).showSnackBar(
