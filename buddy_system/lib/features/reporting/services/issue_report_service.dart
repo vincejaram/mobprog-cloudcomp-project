@@ -8,9 +8,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../../../config/app_config.dart';
 
 class IssueReportService {
-  static final Uri _endpoint = Uri.parse(
-    'https://mzvryu0bg7.execute-api.ap-southeast-2.amazonaws.com/issues',
-  );
+static final Uri _endpoint = Uri.parse(
+  'https://n2ifyru5ti.execute-api.ap-southeast-2.amazonaws.com/dev/issues',
+);
+
+
 
   static final Uri _fallbackEndpoint = Uri.https(
     AppConfig.apiUrl,
