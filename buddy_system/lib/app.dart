@@ -11,6 +11,7 @@ import 'package:buddy_system/features/notifications/screens/notifications_screen
 import 'package:buddy_system/features/profile/screens/profile_screen.dart';
 import 'package:buddy_system/features/settings/screens/settings_screen.dart';
 import 'package:buddy_system/features/tasks/screens/task_screen.dart';
+import 'package:buddy_system/core/widgets/splash_screen.dart';
 import 'package:camera/camera.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -113,9 +114,13 @@ class _BuddySystemAppState extends State<BuddySystemApp> {
           ],
         );
       },
-      home: authProvider.isAuthenticated
-          ? const HomeScreen()
-          : const LoginScreen(),
+      // home: authProvider.isAuthenticated
+      //     ? const HomeScreen()
+      //     : const LoginScreen(),
+      // show splash screen muna bago login screen
+      home: const SplashScreen(
+      nextScreen: InitialAuthScreen(),
+    ),
       routes: {
         AppRoutes.tasksReports: (_) => const TaskScreen(),
         AppRoutes.login: (_) => const LoginScreen(),
@@ -142,5 +147,20 @@ class _BuddySystemAppState extends State<BuddySystemApp> {
         AppRoutes.notifications: (_) => const NotificationsScreen(),
       },
     );
+  }
+}
+
+// determine which screen to show after nung splash screen
+class InitialAuthScreen extends StatelessWidget {
+  const InitialAuthScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final authProvider = context.watch<AuthProvider>();
+
+    if (authProvider.isAuthenticated) {
+      return const HomeScreen();
+    }
+    return const LoginScreen();
   }
 }
