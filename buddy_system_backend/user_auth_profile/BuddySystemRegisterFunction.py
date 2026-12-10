@@ -3,6 +3,7 @@ import uuid
 import boto3
 from boto3.dynamodb.conditions import Attr
 
+
 def lambda_handler(event, context):
     dynamodb = boto3.resource("dynamodb")
     table = dynamodb.Table("buddy_system_users")
@@ -32,8 +33,17 @@ def lambda_handler(event, context):
                     "body": json.dumps({"message": f"Missing required field: {field}"}),
                 }
 
-        username = body["username"]
-        email = body["email"]
+        if len(body["password"]) < 8:
+            return {
+                "statusCode": 400,
+                "headers": headers,
+                "body": json.dumps({"message": "Password must be at least 8 characters long"}),
+            }
+
+        username = body["username"].strip()
+        email = body["email"].strip()
+        body["username"] = username
+        body["email"] = email
 
         existing_user = table.scan(
             FilterExpression=Attr("username").eq(username) | Attr("email").eq(email),
@@ -56,10 +66,13 @@ def lambda_handler(event, context):
 
         table.put_item(Item=body)
 
+        response_data = dict(body)
+        response_data.pop("password", None)
+
         return {
             "statusCode": 200,
             "headers": headers,
-            "body": json.dumps({"message": f"User {username} added successfully", "data": body}),
+            "body": json.dumps({"message": f"User {username} added successfully", "data": response_data}),
         }
 
     except Exception as e:
