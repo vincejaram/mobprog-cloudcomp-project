@@ -59,9 +59,9 @@ def lambda_handler(event, context):
             "headers": headers,
             "body": json.dumps({"message": "image must be valid base64"}),
         }
-
-    # Save image to S3 under the format s3_bucket/proofs/uuid/taskid-imagename.jpg
-    key = "proofs/" + user_id + "/" + task_id + "-" + str(int(time.time())) + ".jpg"
+    
+    now = int(time.time())
+    key = f"proofs/{user_id}/{task_id}-{now}.jpg"
 
     try:
         s3.put_object(
@@ -85,14 +85,14 @@ def lambda_handler(event, context):
     try:
         table.update_item(
             Key={"uuid": user_id, "taskid": task_id},
-            UpdateExpression="SET proofImageKey = :k, approvalStatus = :pending",
+            UpdateExpression="SET proofImageKey = :k, approvalStatus = :pending, updatedAt = :now",
             ConditionExpression=(
-                "attribute_exists(taskid) AND expiresat > :now"
+                "attribute_exists(taskid) AND "
+                "(attribute_not_exists(dueAt) OR dueAt > :now)"
             ),
             ExpressionAttributeValues={
                 ":k": key,
                 ":pending": "pending",
-                ":approved": "approved",
                 ":now": int(time.time()),
             },
         )
@@ -101,7 +101,8 @@ def lambda_handler(event, context):
             "statusCode": 200,
             "headers": headers,
             "body": json.dumps(
-                {"message": "Proof submitted successfully", "data": {"proofImageKey": key}}
+                {"message": "Proof submitted successfully", 
+                "data": {"proofImageKey": key}}
             ),
         }
 

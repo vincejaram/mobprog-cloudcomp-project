@@ -1,6 +1,4 @@
-
 import json
-import os
 import time
 from datetime import datetime, timezone
 
@@ -24,10 +22,15 @@ def response(status_code, body):
             "Content-Type": "application/json",
             "Access-Control-Allow-Headers": "Content-Type",
             "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Methods": "OPTIONS,POST"
+            "Access-Control-Allow-Methods": "OPTIONS,POST",
         },
-        "body": json.dumps(body, default=str)
+        "body": json.dumps(body, default=str),
     }
+
+
+def build_pair_chat_id(user_a, user_b):
+    ordered = sorted([user_a, user_b])
+    return f"{ordered[0]}_{ordered[1]}"
 
 
 def lambda_handler(event, context):
@@ -46,7 +49,6 @@ def lambda_handler(event, context):
             return response(405, {"message": "Use POST."})
 
         body = event.get("body") or {}
-
         if isinstance(body, str):
             body = json.loads(body) if body else {}
 
@@ -56,29 +58,35 @@ def lambda_handler(event, context):
         user_id = body.get("uuid")
         task_id = body.get("taskid")
         friend_id = body.get("friendid")
-        chat_id = body.get("chatId")
 
-        if not all(isinstance(value, str) and value.strip()
-                   for value in (user_id, task_id, friend_id, chat_id)):
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (user_id, task_id, friend_id)
+        ):
             return response(400, {
-                "message": "uuid, taskid, friendid, and chatId are required."
+                "message": "uuid, taskid, and friendid are required."
             })
 
         user_id = user_id.strip()
         task_id = task_id.strip()
         friend_id = friend_id.strip()
-        chat_id = chat_id.strip()
+
+        raw_chat_id = body.get("chatId")
+        chat_id = (
+            raw_chat_id.strip()
+            if isinstance(raw_chat_id, str) and raw_chat_id.strip()
+            else build_pair_chat_id(user_id, friend_id)
+        )
 
         if user_id == friend_id:
             return response(400, {
                 "message": "A user cannot approve their own task."
             })
 
-        # Confirm that the approving user is the task owner's friend.
         friend = friends_table.get_item(
             Key={
                 "userUuid": user_id,
-                "friendUuid": friend_id
+                "friendUuid": friend_id,
             }
         )
 
@@ -88,12 +96,10 @@ def lambda_handler(event, context):
             })
 
         now = int(time.time())
+        grace_cutoff = now - 86400
         approved_at = datetime.now(timezone.utc).isoformat()
         task_key = f"{user_id}#{task_id}"
 
-        # Update the global task and create this chat's approval together.
-        # The global approvalStatus does not have to be pending:
-        # another Streakmate may already have approved this same task.
         client.transact_write_items(
             TransactItems=[
                 {
@@ -101,21 +107,27 @@ def lambda_handler(event, context):
                         "TableName": TASKS_TABLE_NAME,
                         "Key": {
                             "uuid": {"S": user_id},
-                            "taskid": {"S": task_id}
+                            "taskid": {"S": task_id},
                         },
-                        "UpdateExpression": "SET #status = :approved",
+                        "UpdateExpression": (
+                            "SET #approval = :approved, "
+                            "#st = :completed, "
+                            "updatedAt = :now"
+                        ),
                         "ConditionExpression": (
                             "attribute_exists(taskid) "
-                            "AND attribute_exists(proofImageKey) "
-                            "AND expiresat > :now"
+                            "AND (attribute_not_exists(dueAt) OR dueAt > :cutoff)"
                         ),
                         "ExpressionAttributeNames": {
-                            "#status": "approvalStatus"
+                            "#approval": "approvalStatus",
+                            "#st": "status",
                         },
                         "ExpressionAttributeValues": {
                             ":approved": {"S": "approved"},
-                            ":now": {"N": str(now)}
-                        }
+                            ":completed": {"S": "completed"},
+                            ":cutoff": {"N": str(grace_cutoff)},
+                            ":now": {"N": str(now)},
+                        },
                     }
                 },
                 {
@@ -128,14 +140,14 @@ def lambda_handler(event, context):
                             "taskid": {"S": task_id},
                             "approverUuid": {"S": friend_id},
                             "approvalStatus": {"S": "approved"},
-                            "approvedAt": {"S": approved_at}
+                            "approvedAt": {"S": approved_at},
                         },
                         "ConditionExpression": (
                             "attribute_not_exists(chatId) "
                             "AND attribute_not_exists(taskKey)"
-                        )
+                        ),
                     }
-                }
+                },
             ]
         )
 
@@ -143,18 +155,21 @@ def lambda_handler(event, context):
             "message": "Task approved successfully for this Streakmate chat.",
             "chatId": chat_id,
             "taskKey": task_key,
-            "approvalStatus": "approved"
+            "approvalStatus": "approved",
         })
 
     except ClientError as error:
         error_code = error.response["Error"]["Code"]
 
         if error_code == "TransactionCanceledException":
+            reasons = error.response.get("CancellationReasons", [])
+            print("TransactionCanceledException reasons:", json.dumps(reasons, default=str))
             return response(409, {
                 "message": (
                     "Approval could not be completed. The task may have "
                     "expired, lack proof, or already be approved in this chat."
-                )
+                ),
+                "reasons": reasons,
             })
 
         print("DynamoDB ERROR:", error.response["Error"])
