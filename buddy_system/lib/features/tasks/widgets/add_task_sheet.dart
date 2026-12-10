@@ -284,7 +284,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 subtitle: Text(
                   isStepLocked
                       ? 'Turn off Step Counter first to enable focus timer'
-                      : 'Sets a locked in-app timer duration to auto-approve this task',
+                      : 'Setting a locked in-app timer duration to auto-approve this task',
                 ),
                 value: _enableFocusTimer && !isStepLocked,
                 onChanged: (!tasksProvider.isSaving && !isStepLocked)

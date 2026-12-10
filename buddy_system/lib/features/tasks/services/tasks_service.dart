@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/app_config.dart';
+import '../../../core/services/world_time_service.dart';
 import '../../../models/task_model.dart';
 
 class TaskActionResult {
@@ -40,7 +42,7 @@ class TasksService {
     'Others',
   ];
 
-  //merge local and  remote tasks para di mawala yung mga na-log na tasks
+  //merge local and remote tasks para di mawala yung mga na-log na tasks
   List<TaskModel> _mergeTasks(
     List<TaskModel> remoteTasks,
     List<TaskModel> localTasks,
@@ -51,10 +53,48 @@ class TasksService {
       mergedById[task.taskId] = task;
     }
     for (final task in remoteTasks) {
-      mergedById[task.taskId] = task;
+      final existingLocal = mergedById[task.taskId];
+      // preserve local completedDate if server doesn't return one yet
+      if (task.isCompleted &&
+          task.completedDate == null &&
+          existingLocal?.completedDate != null) {
+        mergedById[task.taskId] = task.copyWith(
+          completedDate: existingLocal!.completedDate,
+        );
+      } else {
+        mergedById[task.taskId] = task;
+      }
     }
 
     return mergedById.values.toList();
+  }
+
+  // auto-reset tasks that were completed on a previous Manila date
+  List<TaskModel> _applyDailyReset(List<TaskModel> tasks) {
+    final todayKey = WorldTimeService.manilaTodayDateKey;
+
+    return tasks.map((task) {
+      if (!task.isCompleted) return task;
+
+      final doneDay = task.completedDate ??
+          TaskModel.extractManilaDateKey(task.createdAt);
+
+      if (doneDay != null && doneDay != todayKey) {
+        final resetTask = task.copyWith(
+          isCompleted: false,
+          clearCompletedDate: true,
+        );
+        unawaited(updateTaskStatus(task: resetTask, isCompleted: false));
+        return resetTask;
+      }
+
+      // stamp today's date if completed today without a date yet
+      if (task.completedDate == null) {
+        return task.copyWith(completedDate: todayKey);
+      }
+
+      return task;
+    }).toList();
   }
 
   Future<List<TaskModel>> getTasks({required String userUuid}) async {
@@ -79,8 +119,7 @@ class TasksService {
           final remoteTasks = (decoded['tasks'] as List)
               .map((item) => TaskModel.fromJson(item as Map<String, dynamic>))
               .toList();
-          // naka-cache tasks na kahit kulang/filtered ang response
-          final merged = _mergeTasks(remoteTasks, localTasks);
+          final merged = _applyDailyReset(_mergeTasks(remoteTasks, localTasks));
           await _cacheTasksLocally(userUuid, merged);
           return merged;
         }
@@ -89,7 +128,9 @@ class TasksService {
       // Fallback to local storage when offline
     }
 
-    return localTasks;
+    final resetLocal = _applyDailyReset(localTasks);
+    await _cacheTasksLocally(userUuid, resetLocal);
+    return resetLocal;
   }
 
   Future<TaskActionResult> createTask({
@@ -119,7 +160,6 @@ class TasksService {
         '${AppConfig.stage}/tasks',
       );
 
-      //toUtc().toIso8601String() para hindi ma-flag na expired agad sa UTC check ng backend
       final response = await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
@@ -158,7 +198,12 @@ class TasksService {
     required TaskModel task,
     required bool isCompleted,
   }) async {
-    final optimisticTask = task.copyWith(isCompleted: isCompleted);
+    final todayKey = WorldTimeService.manilaTodayDateKey;
+    final optimisticTask = task.copyWith(
+      isCompleted: isCompleted,
+      completedDate: isCompleted ? todayKey : null,
+      clearCompletedDate: !isCompleted,
+    );
 
     try {
       final uri = Uri.https(
@@ -166,7 +211,6 @@ class TasksService {
         '${AppConfig.stage}/tasks/update',
       );
 
-      //send uuid, taskId, and isCompleted based sa Lambda update_task()
       final response = await http.post(
         uri,
         headers: {'Content-Type': 'application/json'},
@@ -174,6 +218,7 @@ class TasksService {
           'uuid': optimisticTask.userUuid,
           'taskId': optimisticTask.taskId,
           'isCompleted': optimisticTask.isCompleted,
+          'completedDate': optimisticTask.completedDate,
         }),
       );
 
@@ -182,12 +227,18 @@ class TasksService {
         final serverTask = decoded['data'] is Map<String, dynamic>
             ? TaskModel.fromJson(decoded['data'] as Map<String, dynamic>)
             : optimisticTask;
-        await _upsertLocalTask(serverTask.userUuid, serverTask);
+        final finalTask = serverTask.copyWith(
+          completedDate: isCompleted
+              ? (serverTask.completedDate ?? todayKey)
+              : null,
+          clearCompletedDate: !isCompleted,
+        );
+        await _upsertLocalTask(finalTask.userUuid, finalTask);
         return TaskActionResult.success(
           message: isCompleted
               ? 'Task marked as Complete!'
-              : 'Task marked as ${serverTask.statusLabel}.',
-          task: serverTask,
+              : 'Task marked as ${finalTask.statusLabel}.',
+          task: finalTask,
         );
       }
     } catch (_) {

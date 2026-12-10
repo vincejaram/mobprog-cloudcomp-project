@@ -11,6 +11,7 @@ class TaskModel {
   final DateTime dueDate;
   final bool isCompleted;
   final String createdAt;
+  final String? completedDate;
   final int? stepGoal;
   final int? timerMinutes;
 
@@ -23,6 +24,7 @@ class TaskModel {
     required this.dueDate,
     this.isCompleted = false,
     required this.createdAt,
+    this.completedDate,
     this.stepGoal,
     this.timerMinutes,
   });
@@ -85,6 +87,27 @@ class TaskModel {
     return null;
   }
 
+  static String? extractManilaDateKey(dynamic raw) {
+    if (raw == null) return null;
+    final str = raw.toString().trim();
+    if (str.isEmpty) return null;
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(str)) return str;
+
+    DateTime? dt;
+    if (raw is num) {
+      final ms = raw > 10000000000 ? raw.toInt() : (raw * 1000).toInt();
+      dt = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+    } else {
+      dt = DateTime.tryParse(str)?.toUtc();
+    }
+    if (dt == null) return null;
+    final manila = dt.add(const Duration(hours: 8));
+    final y = manila.year.toString().padLeft(4, '0');
+    final m = manila.month.toString().padLeft(2, '0');
+    final d = manila.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
   factory TaskModel.fromJson(Map<String, dynamic> json) {
     final rawCompleted = json['isCompleted'];
     bool parsedCompleted = false;
@@ -98,6 +121,10 @@ class TaskModel {
         DateTime.tryParse(json['dueDate']?.toString() ?? '') ??
         WorldTimeService.currentManilaTime.add(const Duration(hours: 6));
 
+    final parsedCompletedDate = extractManilaDateKey(
+      json['completedDate'] ?? json['completedAt'] ?? json['updatedAt'],
+    );
+
     return TaskModel(
       taskId: json['taskId']?.toString() ?? '',
       userUuid: json['uuid']?.toString() ?? '',
@@ -107,6 +134,7 @@ class TaskModel {
       dueDate: parsedDue,
       isCompleted: parsedCompleted,
       createdAt: json['createdAt']?.toString() ?? '',
+      completedDate: parsedCompletedDate,
       stepGoal: extractStepGoal(json),
       timerMinutes: extractTimerMinutes(json),
     );
@@ -123,6 +151,7 @@ class TaskModel {
       'isCompleted': isCompleted,
       'status': statusLabel,
       'createdAt': createdAt,
+      if (completedDate != null) 'completedDate': completedDate,
       if (stepGoal != null) 'stepGoal': stepGoal,
       if (timerMinutes != null) 'timerMinutes': timerMinutes,
     };
@@ -137,6 +166,8 @@ class TaskModel {
     DateTime? dueDate,
     bool? isCompleted,
     String? createdAt,
+    String? completedDate,
+    bool clearCompletedDate = false,
     int? stepGoal,
     int? timerMinutes,
   }) {
@@ -149,6 +180,8 @@ class TaskModel {
       dueDate: dueDate ?? this.dueDate,
       isCompleted: isCompleted ?? this.isCompleted,
       createdAt: createdAt ?? this.createdAt,
+      completedDate:
+          clearCompletedDate ? null : (completedDate ?? this.completedDate),
       stepGoal: stepGoal ?? this.stepGoal,
       timerMinutes: timerMinutes ?? this.timerMinutes,
     );

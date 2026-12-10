@@ -127,7 +127,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
         });
       }
     } catch (e) {
-      print(e);
+      debugPrint('Image compression note: $e');
       //pag nag-error sa compress, original path na lang gagamitin
       setState(() {
         compressedPath = widget.imagePath;
@@ -165,27 +165,38 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
     //fixed para di agad i-evaluate yung Image.file sa labas ng if/else kasi nagka-crash before sa chrome web
     Widget imageArea;
     if (isCompressing == true) {
-      imageArea = Center(child: CircularProgressIndicator());
+      imageArea = const Center(child: CircularProgressIndicator());
     } else if (kIsWeb == true) {
       imageArea = Center(child: Image.network(finalPath));
     } else {
       imageArea = Center(child: Image.file(File(finalPath)));
     }
 
-    Widget sizeTextWidget = SizedBox.shrink();
+    Widget sizeTextWidget = const SizedBox.shrink();
     if (sizeInfo.isNotEmpty) {
       sizeTextWidget = Padding(
         padding: EdgeInsets.all((MediaQuery.sizeOf(context).width) * 0.02),
         child: Text(
           sizeInfo,
-          style: TextStyle(fontSize: 12, color: Colors.grey),
+          style: const TextStyle(fontSize: 12, color: Colors.grey),
         ),
       );
     }
 
     //multi-buddy selector pag may ibang friends sa list
-    Widget buddySelectorWidget = SizedBox.shrink();
+    Widget buddySelectorWidget = const SizedBox.shrink();
     if (widget.buddyOptions.isNotEmpty) {
+      final eligibleOptions = widget.buddyOptions
+          .where(
+            (b) =>
+                b.buddyUuid == widget.currentBuddyUuid ||
+                !b.alreadyApprovedToday,
+          )
+          .toList();
+      final allEligibleSelected =
+          eligibleOptions.length > 1 &&
+          eligibleOptions.every((b) => selectedBuddyIds.contains(b.buddyUuid));
+
       buddySelectorWidget = Padding(
         padding: EdgeInsets.symmetric(
           horizontal: (MediaQuery.sizeOf(context).width) * 0.04,
@@ -194,11 +205,46 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Send proof to (${selectedBuddyIds.length} selected):',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Send proof to (${selectedBuddyIds.length} selected):',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                if (eligibleOptions.length > 1)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        if (allEligibleSelected) {
+                          selectedBuddyIds.removeWhere(
+                            (id) => id != widget.currentBuddyUuid,
+                          );
+                        } else {
+                          for (final b in eligibleOptions) {
+                            if (!selectedBuddyIds.contains(b.buddyUuid)) {
+                              selectedBuddyIds.add(b.buddyUuid);
+                            }
+                          }
+                        }
+                      });
+                    },
+                    child: Text(
+                      allEligibleSelected ? 'Deselect All' : 'Select All',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+              ],
             ),
-            SizedBox(height: 6),
+            const SizedBox(height: 6),
             Wrap(
               spacing: 8,
               runSpacing: 4,
@@ -210,10 +256,10 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
                 if (isCurrentChat) {
                   chipLabel = '${buddy.buddyName} (Current)';
                 } else if (buddy.alreadyApprovedToday) {
-                  chipLabel = '${buddy.buddyName} (Approved)';
+                  chipLabel = '${buddy.buddyName} (Locked)';
                 }
 
-                //disable chip pag current chat o pag approved na today yung task sa buddy
+                //disable chip pag current chat o pag pending/approved na today yung task sa buddy
                 bool canToggle = true;
                 if (isCurrentChat || buddy.alreadyApprovedToday) {
                   canToggle = false;
@@ -247,7 +293,7 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('Confirm Proof Photo')),
+      appBar: AppBar(title: const Text('Confirm Proof Photo')),
       body: Column(
         children: [
           Expanded(
@@ -279,12 +325,12 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
                 Expanded(
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      minimumSize: Size(0, 48),
+                      minimumSize: const Size(0, 48),
                     ),
                     onPressed: () {
                       retakePhoto();
                     },
-                    child: Text('Retake'),
+                    child: const Text('Retake'),
                   ),
                 ),
                 SizedBox(width: (MediaQuery.sizeOf(context).width) * 0.03),
@@ -292,16 +338,18 @@ class _ConfirmProofScreenState extends State<ConfirmProofScreen> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.deepOrange,
-                      minimumSize: Size(0, 48),
+                      minimumSize: const Size(0, 48),
                     ),
-                    onPressed: selectedBuddyIds.isEmpty && widget.buddyOptions.isNotEmpty
+                    onPressed:
+                        selectedBuddyIds.isEmpty &&
+                            widget.buddyOptions.isNotEmpty
                         ? null
                         : () {
                             sendProofToChat(finalPath);
                           },
                     child: Text(
                       sendButtonLabel,
-                      style: TextStyle(color: Colors.white),
+                      style: const TextStyle(color: Colors.white),
                     ),
                   ),
                 ),
