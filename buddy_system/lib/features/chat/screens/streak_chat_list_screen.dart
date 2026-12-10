@@ -88,6 +88,34 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     return '${months[local.month - 1]} ${local.day} • $timePart';
   }
 
+  String _formatLastMessagePreview({
+    required ChatMessage msg,
+    required String currentUserUuid,
+  }) {
+    final isMe = msg.senderId == currentUserUuid;
+    final senderPrefix = isMe ? 'You: ' : '';
+
+    final trimmedText = msg.text.trim();
+    if (trimmedText.isNotEmpty) {
+      return '$senderPrefix$trimmedText';
+    }
+
+    final hasProof =
+        msg.proofStatus != ProofStatus.none ||
+        (msg.proofImageKey != null && msg.proofImageKey!.isNotEmpty) ||
+        (msg.imagePath != null && msg.imagePath!.isNotEmpty);
+
+    if (hasProof) {
+      final taskLabel =
+          (msg.taskTitle != null && msg.taskTitle!.trim().isNotEmpty)
+              ? ' for "${msg.taskTitle!.trim()}"'
+              : '';
+      return '${senderPrefix}Sent task proof$taskLabel';
+    }
+
+    return '${senderPrefix}Sent a message';
+  }
+
   //fetch latest message + streak counter per accepted buddy
   Future<void> _refreshChatSummaries(String currentUserUuid) async {
     final accepted = context
@@ -98,15 +126,22 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
 
     for (var friend in accepted) {
       try {
+        // fetch more than 1 message so oldest-first backend sorting still yields the true newest message
         var msgs = await _chatService.fetchStreakMessages(
           userUuid: currentUserUuid,
           buddyUuid: friend.friendUuid,
-          limit: 1,
+          limit: 20,
         );
         if (msgs.isNotEmpty && mounted) {
+          msgs.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+          final latest = msgs.last;
+
           setState(() {
-            _lastMessageByBuddy[friend.friendUuid] = msgs.last.text;
-            _lastMessageTimeByBuddy[friend.friendUuid] = msgs.last.timestamp;
+            _lastMessageByBuddy[friend.friendUuid] = _formatLastMessagePreview(
+              msg: latest,
+              currentUserUuid: currentUserUuid,
+            );
+            _lastMessageTimeByBuddy[friend.friendUuid] = latest.timestamp;
           });
         }
       } catch (_) {}
@@ -208,7 +243,7 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
             SizedBox(height: 120),
             Center(
               child: Text(
-                'No accepted buddies yet. Add a friend to start a streak chat!',
+                'No accepted buddies yet. Add a buddy to start a streak chat!',
                 style: TextStyle(color: Colors.grey),
               ),
             ),
@@ -231,7 +266,10 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
             DateTime? lastMessageTime = _lastMessageTimeByBuddy[room.buddyUuid];
 
             if (room.messages.isNotEmpty) {
-              lastMessageText = room.messages.last.text;
+              lastMessageText = _formatLastMessagePreview(
+                msg: room.messages.last,
+                currentUserUuid: currentUserUuid,
+              );
               lastMessageTime = room.messages.last.timestamp;
             }
 
