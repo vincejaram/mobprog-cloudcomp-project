@@ -41,9 +41,9 @@ def lambda_handler(event, context):
                 "body": json.dumps({"message": "User not found"}),
             }
 
-        new_password = (body.get("newPassword") or "").strip()
+        new_password = body.get("newPassword") or ""
         current_password = body.get("currentPassword") or ""
-        is_changing_password = bool(new_password)
+        is_changing_password = bool(new_password.strip())
 
         provided_username = (body.get("username") or "").strip()
         provided_email = (body.get("email") or "").strip()
@@ -108,12 +108,26 @@ def lambda_handler(event, context):
                     "body": json.dumps({"message": "Missing required field: currentPassword"}),
                 }
 
+            if len(new_password) < 6:
+                return {
+                    "statusCode": 400,
+                    "headers": headers,
+                    "body": json.dumps({"message": "New password must be at least 6 characters long"}),
+                }
+
             stored_pw = existing_user.get("password", "")
             if stored_pw not in (hash_password(current_password), current_password):
                 return {
                     "statusCode": 401,
                     "headers": headers,
                     "body": json.dumps({"message": "Current password is incorrect"}),
+                }
+
+            if new_password == current_password or hash_password(new_password) == stored_pw:
+                return {
+                    "statusCode": 400,
+                    "headers": headers,
+                    "body": json.dumps({"message": "New password must be different from the current password"}),
                 }
 
             update_expr.append("#password = :password")
