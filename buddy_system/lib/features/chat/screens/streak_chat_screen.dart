@@ -395,7 +395,12 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     ];
 
     try {
-      var friends = context.read<FriendsProvider>().acceptedFriends;
+      final friendsProvider = context.read<FriendsProvider>();
+      if (friendsProvider.acceptedFriends.isEmpty &&
+          !friendsProvider.isLoadingFriends) {
+        await friendsProvider.loadFriends(currentUserUuid);
+      }
+      var friends = friendsProvider.acceptedFriends;
       for (var f in friends) {
         if (f.friendUuid != widget.chatRoom.buddyUuid &&
             f.friendUuid != currentUserUuid) {
@@ -426,7 +431,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     return options;
   }
 
-  //open camera para mag-pic ng proof tas upload sa s3 at chat
+  //open camera para mag-pic ng proof tas upload sa s3 at chat (may option din mag-send sa all/other buddies)
   void takeProofPicture(UserTask selectedTask) async {
     if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
@@ -472,7 +477,32 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         customProofText: result.caption,
       );
     } else if (result is String) {
-      await uploadAndSendImageProof(selectedTask, result);
+      //pass to ConfirmProofScreen with buddyOptions para may send to all / multi-buddy option
+      var options = await buildBuddyOptions(selectedTask.taskId);
+      if (mounted == false) return;
+
+      var confirmed = await Navigator.of(context).push<dynamic>(
+        MaterialPageRoute(
+          builder: (context) => ConfirmProofScreen(
+            imagePath: result,
+            buddyOptions: options,
+            currentBuddyUuid: widget.chatRoom.buddyUuid,
+            initialCaption: 'Here is my proof for ${selectedTask.title}',
+          ),
+        ),
+      );
+
+      if (confirmed == null || mounted == false) return;
+      if (confirmed is ConfirmProofResult) {
+        await uploadAndSendImageProof(
+          selectedTask,
+          confirmed.imagePath,
+          targetBuddyUuids: confirmed.selectedBuddyUuids,
+          customProofText: confirmed.caption,
+        );
+      } else if (confirmed is String) {
+        await uploadAndSendImageProof(selectedTask, confirmed);
+      }
     }
   }
 
@@ -626,8 +656,11 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
   Future<void> openLockedTimerProof(UserTask selectedTask) async {
     if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
-    int? chosenSeconds =
-        (selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0)
+    //auto-approve if set timer
+    final hasPresetTag =
+        selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
+
+    int? chosenSeconds = hasPresetTag
         ? selectedTask.timerMinutes! * 60
         : null;
 
@@ -636,6 +669,30 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       selectedTask.title,
     );
     if (chosenSeconds == null || chosenSeconds <= 0 || !mounted) return;
+
+    final options = await buildBuddyOptions(selectedTask.taskId);
+    if (!mounted) return;
+
+    final eligibleOptions = options
+        .where((o) => !o.alreadyApprovedToday && o.buddyUuid.isNotEmpty)
+        .toList();
+
+    List<String> targetBuddies = [widget.chatRoom.buddyUuid];
+
+    if (hasPresetTag) {
+      // pag auto-approve, sync sa lahat ng eligible buddies
+      if (eligibleOptions.isNotEmpty) {
+        targetBuddies = eligibleOptions.map((o) => o.buddyUuid).toList();
+      }
+    } else if (eligibleOptions.length > 1) {
+      // option din i-send sa all or ibang buddies
+      final pickedBuddies = await _showTimerBuddyPickerDialog(
+        selectedTask.title,
+        eligibleOptions,
+      );
+      if (pickedBuddies == null || pickedBuddies.isEmpty || !mounted) return;
+      targetBuddies = pickedBuddies;
+    }
 
     final completed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -646,7 +703,8 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           taskCategory: selectedTask.category,
           durationMinutes: (chosenSeconds! / 60).ceil(),
           durationSeconds: chosenSeconds,
-          targetBuddyUuids: [widget.chatRoom.buddyUuid],
+          targetBuddyUuids: targetBuddies,
+          isAutoApprove: hasPresetTag,
         ),
       ),
     );
@@ -657,6 +715,103 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       });
       refreshChatSilently();
     }
+  }
+
+  Future<List<String>?> _showTimerBuddyPickerDialog(
+    String taskTitle,
+    List<ProofBuddyOption> eligibleOptions,
+  ) {
+    final selectedUuids = <String>{widget.chatRoom.buddyUuid};
+
+    return showDialog<List<String>>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (dialogCtx, setDialogState) {
+            final allSelected = selectedUuids.length == eligibleOptions.length;
+
+            return AlertDialog(
+              title: const Text('Send Timer Proof To...'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Task: $taskTitle',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Select All Eligible Buddies',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      value: allSelected,
+                      activeColor: Colors.green,
+                      onChanged: (val) {
+                        setDialogState(() {
+                          selectedUuids.clear();
+                          if (val == true) {
+                            for (final opt in eligibleOptions) {
+                              selectedUuids.add(opt.buddyUuid);
+                            }
+                          }
+                        });
+                      },
+                    ),
+                    const Divider(),
+                    ...eligibleOptions.map((opt) {
+                      final isCurrentChat =
+                          opt.buddyUuid == widget.chatRoom.buddyUuid;
+                      return CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          isCurrentChat
+                              ? '${opt.buddyName} (Current Chat)'
+                              : opt.buddyName,
+                        ),
+                        value: selectedUuids.contains(opt.buddyUuid),
+                        activeColor: Colors.green,
+                        onChanged: (val) {
+                          setDialogState(() {
+                            if (val == true) {
+                              selectedUuids.add(opt.buddyUuid);
+                            } else {
+                              selectedUuids.remove(opt.buddyUuid);
+                            }
+                          });
+                        },
+                      );
+                    }),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: selectedUuids.isEmpty
+                      ? null
+                      : () => Navigator.pop(ctx, selectedUuids.toList()),
+                  child: const Text('Continue'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
   //pag approve/reject cinlick, update status then save sa aws para di mag-reset pag nag-auto refresh

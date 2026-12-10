@@ -57,6 +57,10 @@ class _ChatInputBarState extends State<ChatInputBar> {
 
   //popup para pumili ng proof method (naka-disable camera pag blocked sa browser/device)
   Future<void> openProofMethodDialog(UserTask selectedTask) async {
+    //check if may fixed timer sa log task to know if auto-approve or buddy approval
+    final hasPresetTag =
+        selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
+
     var canUseCamera = await _isCameraAvailable();
     if (mounted == false) return;
 
@@ -104,7 +108,11 @@ class _ChatInputBarState extends State<ChatInputBar> {
               ListTile(
                 leading: Icon(Icons.timer, color: Colors.green),
                 title: Text('In-App Focus Timer'),
-                subtitle: Text('Locked timer until finished'),
+                subtitle: Text(
+                  hasPresetTag
+                      ? 'Locked ${selectedTask.timerMinutes}-min timer (auto-approves when done)'
+                      : 'Choose preset duration (for buddy approval)',
+                ),
                 onTap: () {
                   Navigator.pop(ctx);
                   if (widget.onTimerProofTap != null) {
@@ -149,9 +157,15 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   widget.pendingTaskIdsForBuddy.contains(task.taskId);
               final isLocked = isApproved || isPending;
 
+              //pakita sa task list kung may preset timer na naka-set
+              final timerSuffix =
+                  (task.timerMinutes != null && task.timerMinutes! > 0)
+                      ? ' • ${task.timerMinutes} min timer (auto-approve)'
+                      : '';
+
               IconData statusIcon = Icons.radio_button_unchecked;
               Color statusColor = Colors.deepOrange;
-              String subtitleText = task.category;
+              String subtitleText = '${task.category}$timerSuffix';
 
               if (isApproved) {
                 statusIcon = Icons.check_circle;

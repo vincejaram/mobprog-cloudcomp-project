@@ -1,11 +1,10 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:pedometer/pedometer.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/pedometer_provider.dart';
 
 class PedoColors {
   static const bg = Color(0xFF0F1222);
@@ -17,72 +16,6 @@ class PedoColors {
   static const pink = Color(0xFFFF5C8A);
   static const text = Colors.white;
   static const muted = Color(0xFF8B90B0);
-}
-
-enum ApprovalState { idle, sending, approved, alreadyDone, failed }
-
-class TaskApprovalResult {
-  final ApprovalState state;
-  final String message;
-  const TaskApprovalResult(this.state, this.message);
-}
-
-class TaskApprovalService {
-  final String approveUrl;
-  const TaskApprovalService(this.approveUrl);
-
-  Future<TaskApprovalResult> approve({
-    required String userId,
-    required String taskId,
-  }) async {
-    try {
-      final res = await http
-          .post(
-            Uri.parse(approveUrl),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'uuid': userId, 'taskid': taskId}),
-          )
-          .timeout(const Duration(seconds: 15));
-
-      String message = '';
-      try {
-        message =
-            (jsonDecode(res.body) as Map<String, dynamic>)['message']
-                ?.toString() ??
-            '';
-      } catch (_) {}
-
-      switch (res.statusCode) {
-        case 200:
-          return TaskApprovalResult(
-            ApprovalState.approved,
-            message.isEmpty ? 'Task approved' : message,
-          );
-        case 409:
-          return TaskApprovalResult(
-            ApprovalState.alreadyDone,
-            message.isEmpty
-                ? 'Task not found, expired, or already approved'
-                : message,
-          );
-        default:
-          return TaskApprovalResult(
-            ApprovalState.failed,
-            message.isEmpty ? 'Server error (${res.statusCode})' : message,
-          );
-      }
-    } on TimeoutException {
-      return const TaskApprovalResult(
-        ApprovalState.failed,
-        'Request timed out. Check your connection.',
-      );
-    } catch (_) {
-      return const TaskApprovalResult(
-        ApprovalState.failed,
-        'Could not reach the server.',
-      );
-    }
-  }
 }
 
 class PedometerScreen extends StatefulWidget {
@@ -105,114 +38,29 @@ class PedometerScreen extends StatefulWidget {
 
 class _PedometerScreenState extends State<PedometerScreen>
     with SingleTickerProviderStateMixin {
-  StreamSubscription<StepCount>? _stepSub;
-  StreamSubscription<PedestrianStatus>? _statusSub;
-  int? _baseline;
-  int _steps = 0;
-  String _status = 'unknown';
-  String? _error;
-  bool _permissionDenied = false;
-  late final int _goal;
-  late final TaskApprovalService _approvalService;
-  ApprovalState _approval = ApprovalState.idle;
-  String _approvalMessage = '';
-
   final double _strideMeters = 0.762;
   final double _kcalPerStep = 0.04;
 
   late final AnimationController _pulse;
 
-  // start sa 0 para hindi magpakita ng fake average steps kapag wala pang naka-log na history
-  final List<int> _weekHistory = [0, 0, 0, 0, 0, 0, 0];
-  final List<String> _weekDays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
   @override
   void initState() {
     super.initState();
-    _goal = widget.stepGoal;
-    _approvalService = TaskApprovalService(widget.approveUrl);
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
-    _initPedometer();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<PedometerProvider>().refreshFromServer(widget.userId);
+    });
   }
 
   @override
   void dispose() {
-    _stepSub?.cancel();
-    _statusSub?.cancel();
     _pulse.dispose();
     super.dispose();
-  }
-
-  Future<bool> _checkPermission() async {
-    if (await Permission.activityRecognition.isGranted) return true;
-    final result = await Permission.activityRecognition.request();
-    return result == PermissionStatus.granted;
-  }
-
-  Future<void> _initPedometer() async {
-    final granted = await _checkPermission();
-    if (!mounted) return;
-    if (!granted) {
-      setState(() => _permissionDenied = true);
-      return;
-    }
-    setState(() => _permissionDenied = false);
-
-    _statusSub = Pedometer.pedestrianStatusStream.listen(
-      (event) {
-        if (!mounted) return;
-        setState(() => _status = event.status);
-      },
-      onError: (e) {
-        if (!mounted) return;
-        setState(() => _status = 'unavailable');
-      },
-    );
-
-    _stepSub = Pedometer.stepCountStream.listen(
-      (event) {
-        if (!mounted) return;
-        setState(() {
-          _baseline ??= event.steps;
-          _steps = event.steps - _baseline!;
-          _error = null;
-        });
-        if (_steps >= _goal && _approval == ApprovalState.idle) {
-          _approveTask();
-        }
-      },
-      onError: (e) {
-        if (!mounted) return;
-        setState(() => _error = 'Step counter not available on this device');
-      },
-    );
-  }
-
-  void _resetSteps() {
-    setState(() {
-      _baseline = _baseline == null ? null : _baseline! + _steps;
-      _steps = 0;
-    });
-  }
-
-  Future<void> _approveTask() async {
-    if (_approval == ApprovalState.sending) return;
-    setState(() {
-      _approval = ApprovalState.sending;
-      _approvalMessage = '';
-    });
-    final result = await _approvalService.approve(
-      userId: widget.userId,
-      taskId: widget.taskId,
-    );
-    if (!mounted) return;
-    setState(() {
-      _approval = result.state;
-      _approvalMessage = result.message;
-    });
   }
 
   String _formatNumber(int n) {
@@ -234,10 +82,14 @@ class _PedometerScreenState extends State<PedometerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final progress = (_steps / _goal).clamp(0.0, 1.0);
-    final km = _steps * _strideMeters / 1000;
-    final kcal = _steps * _kcalPerStep;
-    final minutes = (_steps / 100).round();
+    final pedo = context.watch<PedometerProvider>();
+    final goal = pedo.stepGoal > 0 ? pedo.stepGoal : widget.stepGoal;
+    final steps = pedo.dailySteps;
+    final progress = goal > 0 ? (steps / goal).clamp(0.0, 1.0) : 0.0;
+    final km = steps * _strideMeters / 1000;
+    final kcal = steps * _kcalPerStep;
+    final minutes = (steps / 100).round();
+
     return Theme(
       data: ThemeData(
         useMaterial3: true,
@@ -251,37 +103,44 @@ class _PedometerScreenState extends State<PedometerScreen>
       child: Scaffold(
         body: SafeArea(
           child: RefreshIndicator(
-            onRefresh: _initPedometer,
+            onRefresh: () => pedo.refreshFromServer(widget.userId),
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
               children: [
-                _buildHeader(),
+                _buildHeader(goal),
                 const SizedBox(height: 20),
-                if (_permissionDenied) _buildPermissionBanner(),
-                if (_error != null) _buildErrorBanner(_error!),
-                if (_approval == ApprovalState.approved)
+                if (pedo.permissionDenied) _buildPermissionBanner(pedo),
+                if (pedo.sensorError != null)
+                  _Banner(
+                    color: PedoColors.pink,
+                    icon: Icons.error_outline_rounded,
+                    text: pedo.sensorError!,
+                  ),
+                if (pedo.approvalStatus == StepApprovalStatus.sending)
+                  const _Banner(
+                    color: PedoColors.primary,
+                    icon: Icons.sync_rounded,
+                    text: 'Goal reached! Auto-approving for all buddies…',
+                  ),
+                if (pedo.approvalStatus == StepApprovalStatus.approved)
                   _Banner(
                     color: PedoColors.accent,
                     icon: Icons.emoji_events_rounded,
-                    text: 'Goal reached! Your task was approved.',
+                    text: pedo.approvalMessage.isNotEmpty
+                        ? pedo.approvalMessage
+                        : 'Goal reached! Your task was approved.',
                   ),
-                if (_approval == ApprovalState.alreadyDone)
-                  _Banner(
-                    color: PedoColors.orange,
-                    icon: Icons.info_outline_rounded,
-                    text: _approvalMessage,
-                  ),
-                if (_approval == ApprovalState.failed)
+                if (pedo.approvalStatus == StepApprovalStatus.failed)
                   _Banner(
                     color: PedoColors.pink,
                     icon: Icons.cloud_off_rounded,
-                    text: 'Couldn\'t submit your task: $_approvalMessage',
+                    text: 'Couldn\'t submit your task: ${pedo.approvalMessage}',
                     actionLabel: 'Retry',
-                    onAction: _approveTask,
+                    onAction: () => pedo.approveGoalForAllStreakmates(),
                   ),
-                _buildRing(progress),
+                _buildRing(steps, goal, progress),
                 const SizedBox(height: 16),
-                _buildStatusChip(),
+                _buildStatusChip(pedo.pedestrianStatus),
                 const SizedBox(height: 24),
                 Row(
                   children: [
@@ -317,9 +176,7 @@ class _PedometerScreenState extends State<PedometerScreen>
                   ],
                 ),
                 const SizedBox(height: 24),
-                _buildWeeklyChart(),
-                const SizedBox(height: 24),
-                _buildActions(),
+                _buildActions(pedo),
               ],
             ),
           ),
@@ -328,7 +185,7 @@ class _PedometerScreenState extends State<PedometerScreen>
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(int goal) {
     final canPop = Navigator.of(context).canPop();
     return Row(
       children: [
@@ -378,7 +235,7 @@ class _PedometerScreenState extends State<PedometerScreen>
               ),
               const SizedBox(width: 6),
               Text(
-                _formatNumber(_goal),
+                _formatNumber(goal),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
             ],
@@ -388,7 +245,7 @@ class _PedometerScreenState extends State<PedometerScreen>
     );
   }
 
-  Widget _buildRing(double progress) {
+  Widget _buildRing(int steps, int goal, double progress) {
     return Center(
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: progress),
@@ -411,7 +268,7 @@ class _PedometerScreenState extends State<PedometerScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _formatNumber(_steps),
+                      _formatNumber(steps),
                       style: const TextStyle(
                         fontSize: 52,
                         fontWeight: FontWeight.w900,
@@ -419,7 +276,7 @@ class _PedometerScreenState extends State<PedometerScreen>
                       ),
                     ),
                     Text(
-                      'of ${_formatNumber(_goal)} steps',
+                      'of ${_formatNumber(goal)} steps',
                       style: const TextStyle(
                         color: PedoColors.muted,
                         fontSize: 14,
@@ -453,9 +310,9 @@ class _PedometerScreenState extends State<PedometerScreen>
     );
   }
 
-  Widget _buildStatusChip() {
-    final walking = _status == 'walking';
-    final stopped = _status == 'stopped';
+  Widget _buildStatusChip(String status) {
+    final walking = status == 'walking';
+    final stopped = status == 'stopped';
     final color = walking
         ? PedoColors.accent
         : stopped
@@ -470,7 +327,7 @@ class _PedometerScreenState extends State<PedometerScreen>
         ? 'Walking'
         : stopped
         ? 'Stopped'
-        : _status == 'unavailable'
+        : status == 'unavailable'
         ? 'Status unavailable'
         : 'Waiting for movement…';
 
@@ -508,170 +365,41 @@ class _PedometerScreenState extends State<PedometerScreen>
     );
   }
 
-  Widget _buildWeeklyChart() {
-    final data = List<int>.from(_weekHistory);
-    final todayIndex = DateTime.now().weekday - 1; // Mon = 0
-    data[todayIndex] = _steps;
-    final maxVal = math.max(data.reduce(math.max), _goal).toDouble();
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: PedoColors.card,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Text(
-                'This week',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const Spacer(),
-              Text(
-                'Avg ${_formatNumber((data.reduce((a, b) => a + b) / 7).round())}',
-                style: const TextStyle(color: PedoColors.muted),
-              ),
-            ],
+  Widget _buildActions(PedometerProvider pedo) {
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: pedo.approvalStatus == StepApprovalStatus.idle
+            ? () => pedo.resetTodaySteps()
+            : null,
+        icon: const Icon(Icons.restart_alt_rounded),
+        label: const Text('Reset'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: PedoColors.text,
+          side: const BorderSide(color: PedoColors.cardLight, width: 1.5),
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 140,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(7, (i) {
-                final isToday = i == todayIndex;
-                final hitGoal = data[i] >= _goal;
-                final h = (data[i] / maxVal) * 110;
-                return Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 500),
-                        height: math.max(h, 6),
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(8),
-                          gradient: LinearGradient(
-                            begin: Alignment.bottomCenter,
-                            end: Alignment.topCenter,
-                            colors: isToday
-                                ? [PedoColors.primary, PedoColors.accent]
-                                : hitGoal
-                                ? [
-                                    PedoColors.accent.withValues(alpha: 0.5),
-                                    PedoColors.accent.withValues(alpha: 0.8),
-                                  ]
-                                : [PedoColors.cardLight, PedoColors.cardLight],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        _weekDays[i],
-                        style: TextStyle(
-                          color: isToday ? PedoColors.text : PedoColors.muted,
-                          fontWeight: isToday
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildActions() {
-    return Row(
-      children: [
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: _approval == ApprovalState.idle ? _resetSteps : null,
-            icon: const Icon(Icons.restart_alt_rounded),
-            label: const Text('Reset'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: PedoColors.text,
-              side: const BorderSide(color: PedoColors.cardLight, width: 1.5),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: _approval == ApprovalState.failed ? _approveTask : null,
-            icon: _approval == ApprovalState.sending
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : Icon(
-                    _approval == ApprovalState.approved ||
-                            _approval == ApprovalState.alreadyDone
-                        ? Icons.check_circle_rounded
-                        : _approval == ApprovalState.failed
-                        ? Icons.refresh_rounded
-                        : Icons.lock_clock_rounded,
-                  ),
-            label: Text(switch (_approval) {
-              ApprovalState.idle =>
-                '${_formatNumber(math.max(_goal - _steps, 0))} to go',
-              ApprovalState.sending => 'Submitting…',
-              ApprovalState.approved => 'Task done',
-              ApprovalState.alreadyDone => 'Task closed',
-              ApprovalState.failed => 'Retry',
-            }),
-            style: FilledButton.styleFrom(
-              backgroundColor: PedoColors.primary,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildPermissionBanner() {
+  Widget _buildPermissionBanner(PedometerProvider pedo) {
     return _Banner(
       color: PedoColors.orange,
       icon: Icons.lock_outline_rounded,
       text: 'Activity permission is needed to count your steps.',
       actionLabel: 'Allow',
       onAction: () async {
-        final status = await Permission.activityRecognition.request();
-        if (status.isPermanentlyDenied) {
+        final granted = await pedo.requestActivityPermission();
+        if (!granted && mounted) {
           await openAppSettings();
-        } else {
-          _initPedometer();
+        } else if (mounted) {
+          await pedo.refreshFromServer(widget.userId);
         }
       },
-    );
-  }
-
-  Widget _buildErrorBanner(String msg) {
-    return _Banner(
-      color: PedoColors.pink,
-      icon: Icons.error_outline_rounded,
-      text: msg,
     );
   }
 }

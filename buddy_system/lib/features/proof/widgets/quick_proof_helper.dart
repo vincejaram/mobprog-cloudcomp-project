@@ -207,7 +207,7 @@ class QuickProofHelper {
 
               final timerSuffix =
                   (task.timerMinutes != null && task.timerMinutes! > 0)
-                  ? ' • ${task.timerMinutes} min timer'
+                  ? ' • ${task.timerMinutes} min timer (auto-approve)'
                   : '';
 
               return ListTile(
@@ -258,6 +258,7 @@ class QuickProofHelper {
     String userUuid,
     UserTask selectedTask,
   ) async {
+    //pag may preset timer sa log task, auto-approve pag natapos; if waley, need approval ng buddy
     final hasPresetTag =
         selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
 
@@ -309,7 +310,7 @@ class QuickProofHelper {
                 title: Text('In-App Focus Timer'),
                 subtitle: Text(
                   hasPresetTag
-                      ? 'Locked ${selectedTask.timerMinutes}-minute timer (for buddy approval)'
+                      ? 'Locked ${selectedTask.timerMinutes}-min timer (auto-approves when done)'
                       : 'Choose preset duration (for buddy approval)',
                 ),
                 onTap: () {
@@ -361,7 +362,7 @@ class QuickProofHelper {
       return;
     }
 
-    //send lang sa buddies kung saan hindi pa pending o approved ang task today
+    //send lang sa buddies kung saan hindi pa pending o approved yung task today
     final lockedBuddies = await _getLockedBuddyUuidsForTask(
       userUuid,
       allBuddyUuids,
@@ -384,8 +385,11 @@ class QuickProofHelper {
       return;
     }
 
-    int? chosenSeconds =
-        (selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0)
+    //magiging auto-approve lang kapag fixed preset galing sa log task
+    final hasPresetTag =
+        selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
+
+    int? chosenSeconds = hasPresetTag
         ? selectedTask.timerMinutes! * 60
         : null;
 
@@ -407,6 +411,7 @@ class QuickProofHelper {
           durationMinutes: (chosenSeconds! / 60).ceil(),
           durationSeconds: chosenSeconds,
           targetBuddyUuids: eligibleBuddyUuids,
+          isAutoApprove: hasPresetTag,
         ),
       ),
     );

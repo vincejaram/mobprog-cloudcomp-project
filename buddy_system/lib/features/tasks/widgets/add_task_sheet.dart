@@ -86,7 +86,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     String effectiveCategory = _selectedCategory;
 
     //naka-enable/valid muna title bago mag-attach ng [steps:n]
-    if (_enableStepCounter && _titleMentionsStepCounter) {
+    if (_enableStepCounter && _titleMentionsStepCounter && !_enableFocusTimer) {
       effectiveCategory =
           _resolvePhysicalActivityCategory(tasksProvider.categories);
       parsedSteps = int.tryParse(_stepGoalController.text.trim());
@@ -97,7 +97,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       }
     }
 
-    if (_enableFocusTimer) {
+    if (_enableFocusTimer && !_enableStepCounter) {
       final parsedMinutes = int.tryParse(_timerMinutesController.text.trim());
       if (parsedMinutes != null && parsedMinutes > 0) {
         finalDescription = finalDescription.isEmpty
@@ -117,7 +117,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     if (!mounted) return;
 
     if (result.success) {
-      // turn ON pedometer immediately pag step task ang ni-log
+      // turn ON pedometer immediately pag step task ni-log
       await pedoProvider.syncWithUserTasks(
         userUuid: widget.userUuid,
         tasks: tasksProvider.allTasks,
@@ -224,7 +224,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                       },
               ),
               const SizedBox(height: AppSpacing.sm),
-              //naka-disable switch may step/walk sa task title
+              //naka-disable switch pag walang step/walk sa task title or naka-on focus timer
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
@@ -232,17 +232,21 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(
-                  canTrackSteps
-                      ? 'Turns on daily step tracking & auto-approves for all streakmates once reached'
-                      : 'Include "step" or "walk" in the task title to enable step counter tracking',
+                  _enableFocusTimer
+                      ? 'Turn off Focus Timer first to enable step counter tracking'
+                      : canTrackSteps
+                          ? 'Turns on daily step tracking & auto-approves for all streakmates once reached'
+                          : 'Include "step" or "walk" in the task title to enable step counter tracking',
                 ),
-                value: canTrackSteps && _enableStepCounter,
-                onChanged: (!tasksProvider.isSaving && canTrackSteps)
+                value: canTrackSteps && _enableStepCounter && !_enableFocusTimer,
+                onChanged: (!tasksProvider.isSaving && canTrackSteps && !_enableFocusTimer)
                     ? (val) {
                         setState(() {
                           _enableStepCounter = val;
-                          //automatic physical activity pag naka-on step counter
+                          //off focus timer para hindi magsabay
                           if (val) {
+                            _enableFocusTimer = false;
+                            //automatic physical activity pag naka-on step counter
                             _selectedCategory = _resolvePhysicalActivityCategory(
                               tasksProvider.categories,
                             );
@@ -251,7 +255,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                       }
                     : null,
               ),
-              if (canTrackSteps && _enableStepCounter) ...[
+              if (canTrackSteps && _enableStepCounter && !_enableFocusTimer) ...[
                 const SizedBox(height: AppSpacing.sm),
                 CustomTextField(
                   controller: _stepGoalController,
@@ -270,17 +274,20 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 ),
               ],
 
+              //naka-disable focus timer pag naka-on step counter
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
                   'Set Focus Timer Goal',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: const Text(
-                  'Sets a locked in-app timer duration to auto-approve this task',
+                subtitle: Text(
+                  isStepLocked
+                      ? 'Turn off Step Counter first to enable focus timer'
+                      : 'Sets a locked in-app timer duration to auto-approve this task',
                 ),
-                value: _enableFocusTimer,
-                onChanged: !tasksProvider.isSaving
+                value: _enableFocusTimer && !isStepLocked,
+                onChanged: (!tasksProvider.isSaving && !isStepLocked)
                     ? (val) {
                         setState(() {
                           _enableFocusTimer = val;
@@ -289,7 +296,7 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                       }
                     : null,
               ),
-              if (_enableFocusTimer) ...[
+              if (_enableFocusTimer && !isStepLocked) ...[
                 const SizedBox(height: 4),
                 Wrap(
                   spacing: 8,

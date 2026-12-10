@@ -18,6 +18,7 @@ class FocusTimerScreen extends StatefulWidget {
   final int? durationSeconds; // added seconds for testing (REMOVE AFTER)
   final List<String> targetBuddyUuids;
   final int gracePeriodSeconds;
+  final bool isAutoApprove;
 
   const FocusTimerScreen({
     super.key,
@@ -29,6 +30,7 @@ class FocusTimerScreen extends StatefulWidget {
     this.durationSeconds, // added seconds for testing (REMOVE AFTER)
     required this.targetBuddyUuids,
     this.gracePeriodSeconds = 5,
+    this.isAutoApprove = false,
   });
 
   @override
@@ -214,8 +216,17 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
         throw Exception('No accepted buddy found to send timer proof.');
       }
 
-      final proofText =
-          'Completed $_durationLabel Focus Timer for "${widget.taskTitle}"';
+      //kapag naka-preset sa log task, auto-approve sa backend tapos approved proof card na agad
+      if (widget.isAutoApprove) {
+        await _streakService.autoApproveTask(
+          uuid: widget.userUuid,
+          taskId: widget.taskId,
+        );
+      }
+
+      final proofText = widget.isAutoApprove
+          ? 'Completed locked $_durationLabel Focus Timer for "${widget.taskTitle}" (Auto-Approved)'
+          : 'Completed $_durationLabel Focus Timer for "${widget.taskTitle}"';
 
       for (final buddyUuid in validBuddies) {
         if (_sentBuddyUuids.contains(buddyUuid)) {
@@ -225,11 +236,13 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
           senderUuid: widget.userUuid,
           buddyUuid: buddyUuid,
           messageText: proofText,
-          messageType: 'proof_pending',
+          messageType: widget.isAutoApprove ? 'proof_approved' : 'proof_pending',
           taskId: widget.taskId,
           taskCategory: widget.taskCategory,
           taskTitle: widget.taskTitle,
-          proofStatus: ProofStatus.pending,
+          proofStatus: widget.isAutoApprove
+              ? ProofStatus.approved
+              : ProofStatus.pending,
         );
         _sentBuddyUuids.add(buddyUuid);
       }
@@ -241,7 +254,9 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
       });
       AppSnackBar.showSuccess(
         context,
-        'Focus session complete! Proof sent for buddy approval.',
+        widget.isAutoApprove
+            ? 'Focus goal complete! Task auto-approved.'
+            : 'Focus session complete! Proof sent for buddy approval.',
       );
     } catch (e) {
       if (!mounted) return;
@@ -263,8 +278,8 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
       context: context,
       title: 'Cancel Focus Timer?',
       message:
-          'Leaving now will cancel your $_durationLabel session and discard your progress.',
-      confirmLabel: 'Leave & Cancel',
+          'Leaving now will end your $_durationLabel session and discard your progress.',
+      confirmLabel: 'Leave & End',
       isDestructive: true,
     );
 
@@ -384,8 +399,9 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                     _statusBanner(
                       color: accent,
                       icon: Icons.check_circle_rounded,
-                      text:
-                          'Session complete! Proof sent to ${_sentBuddyUuids.length} buddy(s) for approval.',
+                      text: widget.isAutoApprove
+                          ? 'Session complete! Task auto-approved across ${_sentBuddyUuids.length} buddy(s).'
+                          : 'Session complete! Proof sent to ${_sentBuddyUuids.length} buddy(s) for approval.',
                     ),
                   if (_status == FocusTimerStatus.completed &&
                       _submitError != null)

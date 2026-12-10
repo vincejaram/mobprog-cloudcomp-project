@@ -167,110 +167,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   onTap: () => themeProvider.setThemeMode(ThemeMode.system),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Notifications',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ThemeAwareCard(
-                  padding: EdgeInsets.zero,
-                  child: SwitchListTile.adaptive(
-                    secondary: Icon(
-                      notifProvider.alertsEnabled
-                          ? Icons.notifications_active_outlined
-                          : Icons.notifications_off_outlined,
+                if (user != null) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Notifications',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    title: const Text(
-                      'Push & Streak Alerts',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      notifProvider.alertsEnabled
-                          ? 'Streak reminders & buddy chat alerts are on'
-                          : 'All streak and chat alerts are muted',
-                    ),
-                    value: notifProvider.alertsEnabled,
-                    onChanged: _isUpdatingNotifs
-                        ? null
-                        : (val) => _toggleNotifications(val),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Text(
-                  'Support & Account',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ThemeAwareCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      ListTile(
-                        leading: const Icon(Icons.person_outline_rounded),
-                        title: const Text(
-                          'Edit Profile & Bio',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: const Text('Update your photo, name, or bio'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const ProfileScreen(),
-                            ),
-                          );
-                        },
+                  const SizedBox(height: AppSpacing.sm),
+                  ThemeAwareCard(
+                    padding: EdgeInsets.zero,
+                    child: SwitchListTile.adaptive(
+                      secondary: Icon(
+                        notifProvider.alertsEnabled
+                            ? Icons.notifications_active_outlined
+                            : Icons.notifications_off_outlined,
                       ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.bug_report_outlined),
-                        title: const Text(
-                          'Report an Issue',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: const Text('Send bug reports or feedback'),
-                        trailing: const Icon(Icons.chevron_right_rounded),
-                        onTap: () {
-                          if (user == null) {
-                            AppSnackBar.showError(
+                      title: const Text(
+                        'Push & Streak Alerts',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        notifProvider.alertsEnabled
+                            ? 'Streak reminders & buddy chat alerts are on'
+                            : 'All streak and chat alerts are muted',
+                      ),
+                      value: notifProvider.alertsEnabled,
+                      onChanged: _isUpdatingNotifs
+                          ? null
+                          : (val) => _toggleNotifications(val),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Support & Account',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ThemeAwareCard(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: const Icon(Icons.bug_report_outlined),
+                          title: const Text(
+                            'Report an Issue',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                          subtitle: const Text('Send bug reports or feedback'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () {
+                            Navigator.push(
                               context,
-                              'Please log in first.',
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    IssueReportScreen(userId: user.uuid),
+                              ),
                             );
-                            return;
-                          }
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  IssueReportScreen(userId: user.uuid),
-                            ),
-                          );
-                        },
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: Icon(
-                          Icons.logout_rounded,
-                          color: theme.colorScheme.error,
+                          },
                         ),
-                        title: Text(
-                          'Log Out',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: Icon(
+                            Icons.logout_rounded,
                             color: theme.colorScheme.error,
                           ),
+                          title: Text(
+                            'Log Out',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                          onTap: _handleLogout,
                         ),
-                        onTap: _handleLogout,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

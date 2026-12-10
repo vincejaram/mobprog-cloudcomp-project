@@ -441,7 +441,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (result.success) {
       AppSnackBar.showSuccess(
         context,
-        'Friend request sent to ${targetUser.username}.',
+        'Buddy request sent to ${targetUser.username}.',
       );
     } else {
       AppSnackBar.showError(context, result.message);
@@ -466,7 +466,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
           : 'User';
       AppSnackBar.showSuccess(
         context,
-        'You are now friends with $displayName!',
+        'You are now buddies with $displayName!',
       );
     } else {
       AppSnackBar.showError(context, result.message);
@@ -649,8 +649,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
             _buildEmptyState(
               theme: theme,
               icon: Icons.group_outlined,
-              title: 'No friends yet',
-              subtitle: 'Search by username above to send a friend request and start building your streak.',
+              title: 'No buddies yet',
+              subtitle:
+                  'Search by username above to send a buddy request and start building your streak.',
             ),
           ];
         }
@@ -698,11 +699,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     if (action == _FriendMenuAction.unfriend) {
                       _onRemoveOrDecline(
                         friend,
-                        title: 'Unfriend $name?',
+                        title: 'Remove $name?',
                         message:
-                            'Are you sure you want to remove $name from your friends list?',
-                        confirmLabel: 'Unfriend',
-                        successMessage: 'Removed $name from your friends.',
+                            'Are you sure you want to remove $name from your buddies list?',
+                        confirmLabel: 'Remove',
+                        successMessage: 'Removed $name from your buddies.',
                       );
                     }
                   },
@@ -718,7 +719,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           ),
                           const SizedBox(width: 10),
                           Text(
-                            'Unfriend',
+                            'Remove Buddy',
                             style: TextStyle(color: theme.colorScheme.error),
                           ),
                         ],
@@ -738,8 +739,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
             _buildEmptyState(
               theme: theme,
               icon: Icons.mark_email_unread_outlined,
-              title: 'No friend requests',
-              subtitle: 'Incoming friend requests will show up here.',
+              title: 'No buddy requests',
+              subtitle: 'Incoming buddy requests will show up here.',
             ),
           ];
         }
@@ -818,7 +819,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                       request,
                                       title: 'Decline Request',
                                       message:
-                                          'Decline friend request from $name?',
+                                          'Decline buddy request from $name?',
                                       confirmLabel: 'Decline',
                                       successMessage:
                                           'Declined request from $name.',
@@ -845,7 +846,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
               icon: Icons.outbox_outlined,
               title: 'No sent requests',
               subtitle:
-                  'Friend requests you send will appear here until accepted.',
+                  'Buddy requests you send will appear here until accepted.',
             ),
           ];
         }
@@ -879,7 +880,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       : () => _onRemoveOrDecline(
                           sent,
                           title: 'Cancel Request',
-                          message: 'Cancel your friend request to $name?',
+                          message: 'Cancel your buddy request to $name?',
                           confirmLabel: 'Cancel Request',
                           successMessage: 'Canceled request to $name.',
                         ),
@@ -915,10 +916,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Friends'),
+        title: const Text('Buddies'),
       ),
       body: currentUser == null
-          ? const Center(child: Text('Please log in to manage friends.'))
+          ? const Center(child: Text('Please log in to manage buddies.'))
           : Column(
               children: [
                 Padding(
@@ -963,7 +964,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         segments: [
                           ButtonSegment<_FriendsFilter>(
                             value: _FriendsFilter.friends,
-                            label: Text('Friends ($acceptedCount)'),
+                            label: Text('Buddies ($acceptedCount)'),
                           ),
                           ButtonSegment<_FriendsFilter>(
                             value: _FriendsFilter.requests,

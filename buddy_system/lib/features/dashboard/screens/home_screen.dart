@@ -471,7 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       icon: Icons.group_rounded,
                       iconColor: Colors.purple,
                       cardTintColor: Colors.purple.shade50,
-                      title: 'Friends',
+                      title: 'Buddies',
                       subtitle: 'Find buddies & requests',
                       onTap: () {
                         Navigator.push(
