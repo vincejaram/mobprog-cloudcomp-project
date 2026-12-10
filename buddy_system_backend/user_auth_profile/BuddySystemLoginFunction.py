@@ -1,6 +1,12 @@
+import hashlib
 import json
 import boto3
 from boto3.dynamodb.conditions import Attr
+
+
+def hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
 
 def lambda_handler(event, context):
     dynamodb = boto3.resource("dynamodb")
@@ -24,17 +30,21 @@ def lambda_handler(event, context):
         }
 
     try:
+        hashed_pw = hash_password(password)
         response = table.scan(
-            FilterExpression=Attr("username").eq(username) & Attr("password").eq(password)
+            FilterExpression=Attr("username").eq(username)
+            & (Attr("password").eq(hashed_pw) | Attr("password").eq(password))
         )
 
         items = response.get("Items", [])
 
         if items:
+            user_data = dict(items[0])
+            user_data.pop("password", None)
             return {
                 "statusCode": 200,
                 "headers": headers,
-                "body": json.dumps({"message": "User found", "data": items[0]}),
+                "body": json.dumps({"message": "User found", "data": user_data}),
             }
         else:
             return {
