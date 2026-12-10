@@ -7,7 +7,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 class IssueReportService {
   static final Uri _endpoint = Uri.parse(
-    'https://mzvryu0bg7.execute-api.ap-southeast-2.amazonaws.com/issues',
+    'https://n2ifyru5ti.execute-api.ap-southeast-2.amazonaws.com/dev/issues'
+,
   );
 
   Future<String> submitReport({
