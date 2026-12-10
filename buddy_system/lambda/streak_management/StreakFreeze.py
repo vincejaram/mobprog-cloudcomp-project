@@ -21,18 +21,33 @@ def response(status_code, body):
             "Content-Type": "application/json",
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Headers": "Content-Type",
-            "Access-Control-Allow-Methods": "POST,OPTIONS"
+            "Access-Control-Allow-Methods": "POST,OPTIONS",
         },
-        "body": json.dumps(body, default=str)
+        "body": json.dumps(body, default=str),
     }
 
 
-def apply_freeze(uuid):
+def streak_key(uuid, friend_uuid=None):
+    if friend_uuid and str(friend_uuid).strip():
+        return f"{uuid}#{str(friend_uuid).strip()}"
+    return uuid
+
+
+def format_streak_payload(item, uuid, friend_uuid=None):
+    payload = dict(item)
+    payload["uuid"] = uuid
+    if friend_uuid:
+        payload["friendUuid"] = friend_uuid
+    return payload
+
+
+def apply_freeze(uuid, friend_uuid=None):
     today = datetime.now(TIMEZONE).date()
     missed_date = today - timedelta(days=1)
     expected_last_completed = today - timedelta(days=2)
 
-    result = table.get_item(Key={"uuid": uuid})
+    key = streak_key(uuid, friend_uuid)
+    result = table.get_item(Key={"uuid": key})
     item = result.get("Item")
 
     if not item:
@@ -44,7 +59,6 @@ def apply_freeze(uuid):
     freeze_balance = int(item.get("freezeBalance", 0))
     last_completed = item.get("lastCompletedDate")
 
-    # A streak must already be active.
     if current_streak <= 0:
         return response(400, {
             "message": (
@@ -73,7 +87,6 @@ def apply_freeze(uuid):
         })
 
     missed_date_str = missed_date.isoformat()
-
     freeze_history = list(item.get("freezeHistory", []))
 
     if missed_date_str in freeze_history:
@@ -85,15 +98,18 @@ def apply_freeze(uuid):
 
     updated_item = {
         **item,
-        "uuid": uuid,
+        "uuid": key,
+        "ownerUuid": uuid,
         "currentStreak": current_streak,
         "freezeBalance": freeze_balance - 1,
         "lastCompletedDate": missed_date_str,
         "freezeHistory": freeze_history,
         "streakStatus": "active",
         "lastFreezeDate": missed_date_str,
-        "updatedAt": datetime.now(TIMEZONE).isoformat()
+        "updatedAt": datetime.now(TIMEZONE).isoformat(),
     }
+    if friend_uuid:
+        updated_item["friendUuid"] = friend_uuid
 
     try:
         balance_condition = (
@@ -107,7 +123,7 @@ def apply_freeze(uuid):
             ConditionExpression=(
                 Attr("lastCompletedDate").eq(last_completed)
                 & balance_condition
-            )
+            ),
         )
 
     except ClientError as error:
@@ -118,20 +134,18 @@ def apply_freeze(uuid):
                     "Please refresh and retry."
                 )
             })
-
         raise
 
     return response(200, {
         "message": "Streak freeze successfully applied.",
         "frozenDate": missed_date_str,
-        "streak": updated_item
+        "streak": format_streak_payload(updated_item, uuid, friend_uuid),
     })
 
 
 def lambda_handler(event, context):
     try:
         method = event.get("httpMethod", "")
-
         if not method:
             method = (
                 event.get("requestContext", {})
@@ -140,31 +154,23 @@ def lambda_handler(event, context):
             )
 
         if method == "OPTIONS":
-            return response(200, {
-                "message": "CORS preflight successful."
-            })
+            return response(200, {"message": "CORS preflight successful."})
 
         if method != "POST":
-            return response(405, {
-                "error": "Method not allowed. Use POST."
-            })
+            return response(405, {"error": "Method not allowed. Use POST."})
 
         body = event.get("body") or {}
-
         if isinstance(body, str):
             body = json.loads(body) if body else {}
 
         uuid = body.get("uuid")
+        friend_uuid = body.get("friendUuid") or body.get("buddyUuid")
 
         if not uuid:
-            return response(400, {
-                "error": "Missing uuid in request body."
-            })
+            return response(400, {"error": "Missing uuid in request body."})
 
-        return apply_freeze(uuid)
+        return apply_freeze(uuid, friend_uuid)
 
     except Exception as error:
         print("ERROR:", str(error))
-        return response(500, {
-            "error": "Internal server error."
-        })
+        return response(500, {"error": "Internal server error."})

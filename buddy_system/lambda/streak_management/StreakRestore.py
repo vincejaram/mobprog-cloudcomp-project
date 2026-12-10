@@ -24,10 +24,24 @@ def response(status_code, body):
             "Content-Type": "application/json",
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Headers": "Content-Type",
-            "Access-Control-Allow-Methods": "POST,OPTIONS"
+            "Access-Control-Allow-Methods": "POST,OPTIONS",
         },
-        "body": json.dumps(body, default=str)
+        "body": json.dumps(body, default=str),
     }
+
+
+def streak_key(uuid, friend_uuid=None):
+    if friend_uuid and str(friend_uuid).strip():
+        return f"{uuid}#{str(friend_uuid).strip()}"
+    return uuid
+
+
+def format_streak_payload(item, uuid, friend_uuid=None):
+    payload = dict(item)
+    payload["uuid"] = uuid
+    if friend_uuid:
+        payload["friendUuid"] = friend_uuid
+    return payload
 
 
 def award_milestone_rewards(item, old_streak, new_streak):
@@ -37,7 +51,6 @@ def award_milestone_rewards(item, old_streak, new_streak):
     Milestone 3 = Freeze
     Milestone 4 = Restore
     """
-
     claimed = set(int(x) for x in item.get("rewardMilestones", []))
 
     old_milestone = old_streak // 7
@@ -49,22 +62,16 @@ def award_milestone_rewards(item, old_streak, new_streak):
 
         if milestone % 2 == 1:
             balance = int(item.get("freezeBalance", 0))
-
             if balance < MAX_FREEZES:
                 item["freezeBalance"] = balance + 1
-
             reward = "freeze"
-
         else:
             balance = int(item.get("restoreBalance", 0))
-
             if balance < MAX_RESTORES:
                 item["restoreBalance"] = balance + 1
-
             reward = "restore"
 
         claimed.add(milestone)
-
         print(
             "Milestone processed:",
             milestone,
@@ -72,13 +79,13 @@ def award_milestone_rewards(item, old_streak, new_streak):
             reward,
             "Inventory:",
             item.get("freezeBalance", 0),
-            item.get("restoreBalance", 0)
+            item.get("restoreBalance", 0),
         )
 
     item["rewardMilestones"] = sorted(claimed)
 
 
-def apply_restore(uuid):
+def apply_restore(uuid, friend_uuid=None):
     today = datetime.now(TIMEZONE).date()
     missed_date = today - timedelta(days=1)
     expected_last_completed = today - timedelta(days=2)
@@ -87,7 +94,8 @@ def apply_restore(uuid):
     missed_date_str = missed_date.isoformat()
     expected_last_str = expected_last_completed.isoformat()
 
-    result = table.get_item(Key={"uuid": uuid})
+    key = streak_key(uuid, friend_uuid)
+    result = table.get_item(Key={"uuid": key})
     item = result.get("Item")
 
     if not item:
@@ -104,7 +112,6 @@ def apply_restore(uuid):
             "message": "No streak restores available."
         })
 
-    # Restore is not available during the initial qualification period.
     broken_streak = int(item.get("brokenStreak", 0))
 
     if current_streak <= 0 and broken_streak <= 0:
@@ -135,9 +142,6 @@ def apply_restore(uuid):
             )
         })
 
-    # Case 1:
-    # Today's completion was already recorded by the Counter.
-    # Recover the previous streak and include the current day.
     broken_date = item.get("brokenDate")
     broken_last_date = item.get("brokenLastCompletedDate")
 
@@ -150,10 +154,6 @@ def apply_restore(uuid):
         old_streak = broken_streak
         new_streak = broken_streak + 2
         new_last_completed = today_str
-
-    # Case 2:
-    # Today's completion has not been recorded.
-    # Restore yesterday now; today's completion will add another day.
     elif (
         last_completed == expected_last_str
         and current_streak > 0
@@ -161,7 +161,6 @@ def apply_restore(uuid):
         old_streak = current_streak
         new_streak = current_streak + 1
         new_last_completed = missed_date_str
-
     else:
         return response(400, {
             "message": (
@@ -176,11 +175,12 @@ def apply_restore(uuid):
 
     updated_item = {
         **item,
-        "uuid": uuid,
+        "uuid": key,
+        "ownerUuid": uuid,
         "currentStreak": new_streak,
         "longestStreak": max(
             int(item.get("longestStreak", 0)),
-            new_streak
+            new_streak,
         ),
         "restoreBalance": restore_balance - 1,
         "lastCompletedDate": new_last_completed,
@@ -188,17 +188,17 @@ def apply_restore(uuid):
         "streakStatus": "active",
         "qualificationStreak": 3,
         "lastRestoreDate": missed_date_str,
-        "updatedAt": datetime.now(TIMEZONE).isoformat()
+        "updatedAt": datetime.now(TIMEZONE).isoformat(),
     }
+    if friend_uuid:
+        updated_item["friendUuid"] = friend_uuid
 
-    # A restored streak is active again.
     award_milestone_rewards(
         updated_item,
         old_streak,
-        new_streak
+        new_streak,
     )
 
-    # Remove the saved broken-streak snapshot after recovery.
     updated_item.pop("brokenStreak", None)
     updated_item.pop("brokenLastCompletedDate", None)
     updated_item.pop("brokenDate", None)
@@ -215,7 +215,7 @@ def apply_restore(uuid):
             ConditionExpression=(
                 Attr("lastCompletedDate").eq(last_completed)
                 & balance_condition
-            )
+            ),
         )
 
     except ClientError as error:
@@ -226,20 +226,18 @@ def apply_restore(uuid):
                     "Please refresh and retry."
                 )
             })
-
         raise
 
     return response(200, {
         "message": "Streak restore successfully applied.",
         "restoredDate": missed_date_str,
-        "streak": updated_item
+        "streak": format_streak_payload(updated_item, uuid, friend_uuid),
     })
 
 
 def lambda_handler(event, context):
     try:
         method = event.get("httpMethod", "")
-
         if not method:
             method = (
                 event.get("requestContext", {})
@@ -248,31 +246,23 @@ def lambda_handler(event, context):
             )
 
         if method == "OPTIONS":
-            return response(200, {
-                "message": "CORS preflight successful."
-            })
+            return response(200, {"message": "CORS preflight successful."})
 
         if method != "POST":
-            return response(405, {
-                "error": "Method not allowed. Use POST."
-            })
+            return response(405, {"error": "Method not allowed. Use POST."})
 
         body = event.get("body") or {}
-
         if isinstance(body, str):
             body = json.loads(body) if body else {}
 
         uuid = body.get("uuid")
+        friend_uuid = body.get("friendUuid") or body.get("buddyUuid")
 
         if not uuid:
-            return response(400, {
-                "error": "Missing uuid in request body."
-            })
+            return response(400, {"error": "Missing uuid in request body."})
 
-        return apply_restore(uuid)
+        return apply_restore(uuid, friend_uuid)
 
     except Exception as error:
         print("ERROR:", str(error))
-        return response(500, {
-            "error": "Internal server error."
-        })
+        return response(500, {"error": "Internal server error."})

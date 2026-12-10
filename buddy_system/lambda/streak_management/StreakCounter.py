@@ -24,75 +24,82 @@ def response(status_code, body):
             "Content-Type": "application/json",
             "Access-Control-Allow-Origin": "*",
             "Access-Control-Allow-Headers": "Content-Type",
-            "Access-Control-Allow-Methods": "GET,POST,OPTIONS"
+            "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
         },
-        "body": json.dumps(body, default=str)
+        "body": json.dumps(body, default=str),
     }
 
 
 def parse_body(event):
     body = event.get("body") or {}
-
     if isinstance(body, str):
         body = json.loads(body) if body else {}
-
     return body
 
 
-def default_streak(uuid):
-    return {
-        "uuid": uuid,
+def streak_key(uuid, friend_uuid=None):
+    """Scopes the DynamoDB partition key per friend pair without altering table schema."""
+    if friend_uuid and str(friend_uuid).strip():
+        return f"{uuid}#{str(friend_uuid).strip()}"
+    return uuid
+
+
+def format_streak_payload(item, uuid, friend_uuid=None):
+    """Ensures the returned object always exposes clean uuid and friendUuid fields."""
+    payload = dict(item)
+    payload["uuid"] = uuid
+    if friend_uuid:
+        payload["friendUuid"] = friend_uuid
+    return payload
+
+
+def default_streak(uuid, friend_uuid=None):
+    item = {
+        "uuid": streak_key(uuid, friend_uuid),
+        "ownerUuid": uuid,
         "currentStreak": 0,
         "longestStreak": 0,
         "lastCompletedDate": None,
-        "freezeBalance": 0,
-        "restoreBalance": 0,
+        "freezeBalance": 1,
+        "restoreBalance": 1,
         "streakStatus": "inactive",
         "qualificationStreak": 0,
         "completionHistory": [],
         "freezeHistory": [],
         "restoreHistory": [],
-        "rewardMilestones": []
+        "rewardMilestones": [],
     }
+    if friend_uuid:
+        item["friendUuid"] = friend_uuid
+    return item
 
 
-def get_streak(uuid):
-    result = table.get_item(Key={"uuid": uuid})
+def get_streak(uuid, friend_uuid=None):
+    key = streak_key(uuid, friend_uuid)
+    result = table.get_item(Key={"uuid": key})
     item = result.get("Item")
 
     if not item:
-        return {
-            "uuid": uuid,
-            "currentStreak": 0,
-            "longestStreak": 0,
-            "lastCompletedDate": None,
-            "freezeBalance": 1,
-            "restoreBalance": 1,
-            "streakStatus": "inactive",
-            "completionHistory": []
-        }
+        return format_streak_payload(
+            default_streak(uuid, friend_uuid), uuid, friend_uuid
+        )
 
-    # Supply the approved starting balances for older records
     item.setdefault("freezeBalance", 1)
     item.setdefault("restoreBalance", 1)
     item.setdefault("currentStreak", 0)
     item.setdefault("longestStreak", 0)
-    item.setdefault("freezeBalance", 0)
-    item.setdefault("restoreBalance", 0)
     item.setdefault("qualificationStreak", 0)
     item.setdefault("completionHistory", [])
     item.setdefault("freezeHistory", [])
     item.setdefault("restoreHistory", [])
     item.setdefault("rewardMilestones", [])
 
-    # Existing active streaks remain active.
     if int(item["currentStreak"]) > 0:
         item["streakStatus"] = "active"
     else:
         item.setdefault("streakStatus", "inactive")
-    item.setdefault("completionHistory", [])
 
-    return item
+    return format_streak_payload(item, uuid, friend_uuid)
 
 
 def award_milestone_rewards(item, old_streak, new_streak):
@@ -102,7 +109,6 @@ def award_milestone_rewards(item, old_streak, new_streak):
     Milestone 3 = Freeze
     Milestone 4 = Restore
     """
-
     claimed = set(int(x) for x in item.get("rewardMilestones", []))
 
     old_milestone = old_streak // 7
@@ -114,22 +120,16 @@ def award_milestone_rewards(item, old_streak, new_streak):
 
         if milestone % 2 == 1:
             balance = int(item.get("freezeBalance", 0))
-
             if balance < MAX_FREEZES:
                 item["freezeBalance"] = balance + 1
-
             reward = "freeze"
-
         else:
             balance = int(item.get("restoreBalance", 0))
-
             if balance < MAX_RESTORES:
                 item["restoreBalance"] = balance + 1
-
             reward = "restore"
 
         claimed.add(milestone)
-
         print(
             "Milestone processed:",
             milestone,
@@ -137,138 +137,68 @@ def award_milestone_rewards(item, old_streak, new_streak):
             reward,
             "Inventory:",
             item.get("freezeBalance", 0),
-            item.get("restoreBalance", 0)
+            item.get("restoreBalance", 0),
         )
 
     item["rewardMilestones"] = sorted(claimed)
 
 
-def get_history(uuid):
-    result = table.get_item(Key={"uuid": uuid})
-    item = result.get("Item")
-
-    if not item:
-        item = default_streak(uuid)
-
-    return {
+def get_history(uuid, friend_uuid=None):
+    item = get_streak(uuid, friend_uuid)
+    payload = {
         "uuid": uuid,
         "completionHistory": item.get("completionHistory", []),
         "freezeHistory": item.get("freezeHistory", []),
         "restoreHistory": item.get("restoreHistory", []),
-        "rewardMilestones": item.get("rewardMilestones", [])
+        "rewardMilestones": item.get("rewardMilestones", []),
     }
+    if friend_uuid:
+        payload["friendUuid"] = friend_uuid
+    return payload
 
 
-def get_streak_status(uuid):
-    item = get_streak(uuid)
-
-    return {
+def get_streak_status(uuid, friend_uuid=None):
+    item = get_streak(uuid, friend_uuid)
+    payload = {
         "uuid": uuid,
         "currentStreak": int(item.get("currentStreak", 0)),
         "longestStreak": int(item.get("longestStreak", 0)),
         "lastCompletedDate": item.get("lastCompletedDate"),
-        "freezeBalance": int(item.get("freezeBalance", 0)),
-        "restoreBalance": int(item.get("restoreBalance", 0)),
+        "freezeBalance": int(item.get("freezeBalance", 1)),
+        "restoreBalance": int(item.get("restoreBalance", 1)),
         "streakStatus": item.get("streakStatus", "inactive"),
         "qualificationStreak": int(item.get("qualificationStreak", 0)),
         "brokenStreak": int(item.get("brokenStreak", 0)),
         "brokenLastCompletedDate": item.get("brokenLastCompletedDate"),
         "brokenDate": item.get("brokenDate"),
-        "updatedAt": item.get("updatedAt")
+        "updatedAt": item.get("updatedAt"),
     }
+    if friend_uuid:
+        payload["friendUuid"] = friend_uuid
+    return payload
 
 
-def get_history(uuid):
-    result = table.get_item(Key={"uuid": uuid})
-    item = result.get("Item")
+def record_completion(uuid, completed_date, friend_uuid=None):
+    key = streak_key(uuid, friend_uuid)
+    result = table.get_item(Key={"uuid": key})
+    item = result.get("Item") or default_streak(uuid, friend_uuid)
 
-    if not item:
-        return {
-            "uuid": uuid,
-            "completionHistory": [],
-            "freezeHistory": [],
-            "restoreHistory": []
-        }
-
-    return {
-        "uuid": uuid,
-        "completionHistory": item.get("completionHistory", []),
-        "freezeHistory": item.get("freezeHistory", []),
-        "restoreHistory": item.get("restoreHistory", [])
-    }
-
-
-def get_streak_status(uuid):
-    item = get_streak(uuid)
-
-    return {
-        "uuid": uuid,
-        "currentStreak": int(item.get("currentStreak", 0)),
-        "longestStreak": int(item.get("longestStreak", 0)),
-        "lastCompletedDate": item.get("lastCompletedDate"),
-        "freezeBalance": int(item.get("freezeBalance", 1)),
-        "restoreBalance": int(item.get("restoreBalance", 1)),
-        "streakStatus": item.get("streakStatus", "inactive"),
-        "brokenStreak": int(item.get("brokenStreak", 0)),
-        "brokenLastCompletedDate": item.get("brokenLastCompletedDate"),
-        "brokenDate": item.get("brokenDate"),
-        "updatedAt": item.get("updatedAt")
-    }
-
-
-def get_history(uuid):
-    result = table.get_item(Key={"uuid": uuid})
-    item = result.get("Item")
-
-    if not item:
-        return {
-            "uuid": uuid,
-            "completionHistory": [],
-            "freezeHistory": [],
-            "restoreHistory": []
-        }
-
-    return {
-        "uuid": uuid,
-        "completionHistory": item.get("completionHistory", []),
-        "freezeHistory": item.get("freezeHistory", []),
-        "restoreHistory": item.get("restoreHistory", [])
-    }
-
-
-def get_streak_status(uuid):
-    item = get_streak(uuid)
-
-    return {
-        "uuid": uuid,
-        "currentStreak": int(item.get("currentStreak", 0)),
-        "longestStreak": int(item.get("longestStreak", 0)),
-        "lastCompletedDate": item.get("lastCompletedDate"),
-        "freezeBalance": int(item.get("freezeBalance", 1)),
-        "restoreBalance": int(item.get("restoreBalance", 1)),
-        "streakStatus": item.get("streakStatus", "inactive"),
-        "brokenStreak": int(item.get("brokenStreak", 0)),
-        "brokenLastCompletedDate": item.get("brokenLastCompletedDate"),
-        "brokenDate": item.get("brokenDate"),
-        "updatedAt": item.get("updatedAt")
-    }
-
-
-def record_completion(uuid, completed_date):
-    result = table.get_item(Key={"uuid": uuid})
-    item = result.get("Item") or default_streak(uuid)
+    # Ensure DynamoDB primary key matches the composite key
+    item["uuid"] = key
+    item["ownerUuid"] = uuid
+    if friend_uuid:
+        item["friendUuid"] = friend_uuid
 
     current_streak = int(item.get("currentStreak", 0))
     longest_streak = int(item.get("longestStreak", 0))
     qualification_streak = int(item.get("qualificationStreak", 0))
 
-    item.setdefault("freezeBalance", 0)
-    item.setdefault("restoreBalance", 0)
+    item.setdefault("freezeBalance", 1)
+    item.setdefault("restoreBalance", 1)
     item.setdefault("completionHistory", [])
     item.setdefault("freezeHistory", [])
     item.setdefault("restoreHistory", [])
     item.setdefault("rewardMilestones", [])
-    item.setdefault("completionHistory", [])
 
     last_completed = item.get("lastCompletedDate")
     today = date.fromisoformat(completed_date)
@@ -276,7 +206,7 @@ def record_completion(uuid, completed_date):
     if last_completed == completed_date:
         return {
             "message": "Streak already counted for this date.",
-            "streak": item
+            "streak": format_streak_payload(item, uuid, friend_uuid),
         }
 
     if last_completed:
@@ -285,46 +215,32 @@ def record_completion(uuid, completed_date):
         if today < previous_date:
             return {
                 "message": "Older completion date ignored.",
-                "streak": item
+                "streak": format_streak_payload(item, uuid, friend_uuid),
             }
 
         if today == previous_date + timedelta(days=1):
-
             if current_streak > 0:
                 old_streak = current_streak
                 new_streak = current_streak + 1
 
                 item["currentStreak"] = new_streak
-                item["longestStreak"] = max(
-                    longest_streak,
-                    new_streak
-                )
+                item["longestStreak"] = max(longest_streak, new_streak)
                 item["streakStatus"] = "active"
 
-                award_milestone_rewards(
-                    item,
-                    old_streak,
-                    new_streak
-                )
-
+                award_milestone_rewards(item, old_streak, new_streak)
             else:
                 # Continue the initial three-day qualification.
                 qualification_streak += 1
 
                 if qualification_streak >= 3:
                     item["currentStreak"] = 1
-                    item["longestStreak"] = max(
-                        longest_streak,
-                        1
-                    )
+                    item["longestStreak"] = max(longest_streak, 1)
                     item["streakStatus"] = "active"
                     item["qualificationStreak"] = 3
-
                 else:
                     item["currentStreak"] = 0
                     item["qualificationStreak"] = qualification_streak
                     item["streakStatus"] = "inactive"
-
         else:
             # A date was missed.
             if current_streak > 0:
@@ -338,36 +254,20 @@ def record_completion(uuid, completed_date):
             item["qualificationStreak"] = 1
             item["streakStatus"] = "inactive"
 
-            # Keep a broken streak snapshot only for the immediate
-            # recovery window. A later completion expires that window.
             existing_broken_date = item.get("brokenDate")
-
             if existing_broken_date:
-                broken_date_value = date.fromisoformat(
-                    existing_broken_date
-                )
-
+                broken_date_value = date.fromisoformat(existing_broken_date)
                 if today > broken_date_value + timedelta(days=1):
                     item.pop("brokenStreak", None)
                     item.pop("brokenLastCompletedDate", None)
                     item.pop("brokenDate", None)
-
     else:
-        # First qualifying completion.
-        # Add the completion date to the history
-        completion_history = list(item.get("completionHistory", []))
-
-    if completed_date not in completion_history:
-        completion_history.append(completed_date)
-
-    item["completionHistory"] = completion_history
-
-    item["currentStreak"] = 0
-    item["qualificationStreak"] = 1
-    item["streakStatus"] = "inactive"
+        # First qualifying completion for this friend pair.
+        item["currentStreak"] = 0
+        item["qualificationStreak"] = 1
+        item["streakStatus"] = "inactive"
 
     completion_history = list(item.get("completionHistory", []))
-
     if completed_date not in completion_history:
         completion_history.append(completed_date)
 
@@ -381,22 +281,17 @@ def record_completion(uuid, completed_date):
         else:
             condition = Attr("lastCompletedDate").not_exists()
 
-        table.put_item(
-            Item=item,
-            ConditionExpression=condition
-        )
+        table.put_item(Item=item, ConditionExpression=condition)
 
     except ClientError as error:
         if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            latest = table.get_item(
-                Key={"uuid": uuid}
-            ).get("Item", {})
-
+            latest = table.get_item(Key={"uuid": key}).get("Item", {})
+            formatted_latest = format_streak_payload(latest, uuid, friend_uuid)
 
             if latest.get("lastCompletedDate") == completed_date:
                 return {
                     "message": "Streak already counted for this date.",
-                    "streak": latest
+                    "streak": formatted_latest,
                 }
 
             return {
@@ -404,21 +299,20 @@ def record_completion(uuid, completed_date):
                     "The streak record changed during this request. "
                     "Please retry."
                 ),
-                "streak": latest
+                "streak": formatted_latest,
             }
 
         raise
 
     return {
         "message": "Streak successfully updated.",
-        "streak": item
+        "streak": format_streak_payload(item, uuid, friend_uuid),
     }
 
 
 def lambda_handler(event, context):
     try:
         http_method = event.get("httpMethod", "")
-
         if not http_method:
             http_method = (
                 event.get("requestContext", {})
@@ -427,18 +321,18 @@ def lambda_handler(event, context):
             )
 
         if http_method == "OPTIONS":
-            return response(200, {
-                "message": "CORS preflight successful."
-            })
+            return response(200, {"message": "CORS preflight successful."})
 
         if http_method == "GET":
             query_params = event.get("queryStringParameters") or {}
             uuid = query_params.get("uuid")
+            friend_uuid = (
+                query_params.get("friendUuid")
+                or query_params.get("buddyUuid")
+            )
 
             if not uuid:
-                return response(400, {
-                    "error": "Missing uuid query parameter."
-                })
+                return response(400, {"error": "Missing uuid query parameter."})
 
             path = (
                 event.get("rawPath")
@@ -449,56 +343,57 @@ def lambda_handler(event, context):
             )
 
             if path.endswith("/history"):
-                return response(200, {
-                    "message": "Streak history retrieved.",
-                    "history": get_history(uuid)
-                })
+                return response(
+                    200,
+                    {
+                        "message": "Streak history retrieved.",
+                        "history": get_history(uuid, friend_uuid),
+                    },
+                )
 
             if path.endswith("/status"):
-                return response(200, {
-                    "message": "Streak status retrieved.",
-                    "status": get_streak_status(uuid)
-                })
+                return response(
+                    200,
+                    {
+                        "message": "Streak status retrieved.",
+                        "status": get_streak_status(uuid, friend_uuid),
+                    },
+                )
 
-            return response(200, {
-                "message": "Streak retrieved.",
-                "streak": get_streak(uuid)
-            })
+            return response(
+                200,
+                {
+                    "message": "Streak retrieved.",
+                    "streak": get_streak(uuid, friend_uuid),
+                },
+            )
 
         if http_method == "POST":
             body = parse_body(event)
             uuid = body.get("uuid")
+            friend_uuid = body.get("friendUuid") or body.get("buddyUuid")
 
             if not uuid:
-                return response(400, {
-                    "error": "Missing uuid in request body."
-                })
+                return response(400, {"error": "Missing uuid in request body."})
 
             completed_date = body.get("completedDate")
-
             if not completed_date:
-                completed_date = (
-                    datetime.now(TIMEZONE).date().isoformat()
-                )
+                completed_date = datetime.now(TIMEZONE).date().isoformat()
 
             try:
                 date.fromisoformat(completed_date)
             except (ValueError, TypeError):
-                return response(400, {
-                    "error": "Invalid completedDate. Use YYYY-MM-DD."
-                })
+                return response(
+                    400, {"error": "Invalid completedDate. Use YYYY-MM-DD."}
+                )
 
             return response(
                 200,
-                record_completion(uuid, completed_date)
+                record_completion(uuid, completed_date, friend_uuid),
             )
 
-        return response(405, {
-            "error": "Method not allowed. Use GET or POST."
-        })
+        return response(405, {"error": "Method not allowed. Use GET or POST."})
 
     except Exception as error:
         print("ERROR:", str(error))
-        return response(500, {
-            "error": "Internal server error."
-        })
+        return response(500, {"error": "Internal server error."})

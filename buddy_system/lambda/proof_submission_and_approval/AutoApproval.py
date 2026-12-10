@@ -41,17 +41,15 @@ def lambda_handler(event, context):
         }
 
     # Auto approve task in DynamoDB
-    # no goal check here, the frontend only calls this once the goal is reached
+    # No goal check here, the frontend only calls this once the goal is reached
     try:
         table.update_item(
             Key={"uuid": user_id, "taskid": task_id},
             UpdateExpression="SET approvalStatus = :approved",
             ConditionExpression=(
-                "attribute_exists(taskid) AND expiresat > :now AND "
-                "(attribute_not_exists(approvalStatus) OR approvalStatus <> :approved)"
+                "attribute_exists(taskid) AND dueAt > :now"
             ),
             ExpressionAttributeValues={
-                ":approved": "approved",
                 ":now": int(time.time()),
             },
         )

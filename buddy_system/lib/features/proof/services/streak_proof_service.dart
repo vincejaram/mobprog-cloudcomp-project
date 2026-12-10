@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+
 import '../../../config/app_config.dart';
 import '../../../models/chat.dart';
 
@@ -33,16 +35,19 @@ class StreakData {
   });
 
   //3 days to activate streak
-  bool get isStreakUnlocked {
-    if (currentStreak >= 3) {
-      return true;
-    }
-    return false;
-  }
+
+  // bool get isStreakUnlocked {
+  //   if (currentStreak >= 3) {
+  //     return true;
+  //   }
+  //   return false;
+  // }
+
+  bool get isStreakUnlocked => currentStreak > 0 || streakStatus == 'active';
 
   //chine-check yung lastCompletedDate vs today, eligible lang mag-freeze pag 1 day missed (diff == 2)
   bool get canUseFreeze {
-    if (freezeBalance <= 0 || currentStreak <= 0 || lastCompletedDate == null){
+    if (freezeBalance <= 0 || currentStreak <= 0 || lastCompletedDate == null) {
       return false;
     }
     var last = DateTime.tryParse(lastCompletedDate!);
@@ -63,7 +68,7 @@ class StreakData {
       return false;
     }
     // Case 1: User already completed today's task after missing yesterday
-    if (brokenStreak > 0){
+    if (brokenStreak > 0) {
       return true;
     }
     // Case 2: Active streak where yesterday was missed and today isn't done yet
@@ -95,8 +100,7 @@ class StreakData {
       streakStatus: json['streakStatus']?.toString() ?? 'inactive',
       qualificationStreak:
           int.tryParse(json['qualificationStreak']?.toString() ?? '0') ?? 0,
-      brokenStreak:
-          int.tryParse(json['brokenStreak']?.toString() ?? '0') ?? 0,
+      brokenStreak: int.tryParse(json['brokenStreak']?.toString() ?? '0') ?? 0,
       brokenDate: json['brokenDate']?.toString(),
       brokenLastCompletedDate: json['brokenLastCompletedDate']?.toString(),
     );
@@ -144,7 +148,9 @@ class StreakProofService {
     );
 
     var res = await http.get(uri);
-    debugPrint('FETCH CHAT -> chatId: $chatId | user: $userUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}');
+    debugPrint(
+      'FETCH CHAT -> chatId: $chatId | user: $userUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}',
+    );
     var data = decodeBody(res.body);
 
     if (res.statusCode == 200 && data['messages'] is List) {
@@ -159,12 +165,14 @@ class StreakProofService {
         //pag may follow-up approval or rejection message sa chat, i-update din yung latest pending bubble ng task na yun
         if (msgType == 'proof_approved' || msgType == 'proof_rejected') {
           ProofStatus newStatus = ProofStatus.approved;
-          if (msgType == 'proof_rejected'){
+          if (msgType == 'proof_rejected') {
             newStatus = ProofStatus.rejected;
           }
           for (int i = parsedMessages.length - 1; i >= 0; i--) {
             if (parsedMessages[i].proofStatus == ProofStatus.pending) {
-              if (itemTaskId == null || itemTaskId.isEmpty || parsedMessages[i].taskId == itemTaskId) {
+              if (itemTaskId == null ||
+                  itemTaskId.isEmpty ||
+                  parsedMessages[i].taskId == itemTaskId) {
                 parsedMessages[i].proofStatus = newStatus;
                 break;
               }
@@ -174,11 +182,11 @@ class StreakProofService {
 
         //mapping yung messageType string sa ProofStatus
         ProofStatus status = ProofStatus.none;
-        if (msgType == 'proof_pending'){
+        if (msgType == 'proof_pending') {
           status = ProofStatus.pending;
         } else if (msgType == 'proof_approved') {
           status = ProofStatus.approved;
-        } else if (msgType == 'proof_rejected'){
+        } else if (msgType == 'proof_rejected') {
           status = ProofStatus.rejected;
         }
 
@@ -233,13 +241,13 @@ class StreakProofService {
       'streakSnapshot': streakSnapshot,
     };
 
-    if (proofImageKey != null && proofImageKey.isNotEmpty){
+    if (proofImageKey != null && proofImageKey.isNotEmpty) {
       bodyMap['proofImageKey'] = proofImageKey;
     }
     if (taskId != null && taskId.isNotEmpty) {
       bodyMap['taskId'] = taskId;
     }
-    if (taskCategory != null && taskCategory.isNotEmpty){
+    if (taskCategory != null && taskCategory.isNotEmpty) {
       bodyMap['taskCategory'] = taskCategory;
     }
     if (taskTitle != null && taskTitle.isNotEmpty) {
@@ -251,7 +259,9 @@ class StreakProofService {
       headers: getHeaders(userUuid: senderUuid),
       body: jsonEncode(bodyMap),
     );
-    debugPrint('SEND CHAT -> chatId: $chatId | sender: $senderUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}');
+    debugPrint(
+      'SEND CHAT -> chatId: $chatId | sender: $senderUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}',
+    );
     var data = decodeBody(res.body);
 
     if (res.statusCode == 200) {
@@ -332,7 +342,10 @@ class StreakProofService {
   }
 
   //calling /streak/freeze endpoint
-  Future<({String message, StreakData streak})> applyFreeze(String uuid, {String? buddyUuid}) async {
+  Future<({String message, StreakData streak})> applyFreeze(
+    String uuid, {
+    String? buddyUuid,
+  }) async {
     var uri = Uri.parse('${AppConfig.baseUrl}$streakFreezePath');
     Map<String, dynamic> payload = {'uuid': uuid};
     if (buddyUuid != null && buddyUuid.isNotEmpty) {
@@ -357,7 +370,10 @@ class StreakProofService {
   }
 
   //calling /streak/restore endpoint
-  Future<({String message, StreakData streak})> applyRestore(String uuid, {String? buddyUuid}) async {
+  Future<({String message, StreakData streak})> applyRestore(
+    String uuid, {
+    String? buddyUuid,
+  }) async {
     var uri = Uri.parse('${AppConfig.baseUrl}$streakRestorePath');
     Map<String, dynamic> payload = {'uuid': uuid};
     if (buddyUuid != null && buddyUuid.isNotEmpty) {
@@ -439,6 +455,7 @@ class StreakProofService {
         'uuid': taskOwnerUuid,
         'taskid': taskId,
         'friendid': approverFriendUuid,
+        'chatId': buildPairChatId(taskOwnerUuid, approverFriendUuid),
       }),
     );
     var data = decodeBody(res.body);

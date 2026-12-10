@@ -1,110 +1,185 @@
 import json
 import time
+from datetime import datetime, timezone
+
 import boto3
 from botocore.exceptions import ClientError
 
-#things to be updated are the table names and attributes if changed/needed
+TASKS_TABLE_NAME = "BuddySystem_Tasks"
+FRIENDS_TABLE_NAME = "buddy_system_friends"
+APPROVALS_TABLE_NAME = "BuddySystem_StreakTaskApprovals"
 
-# This whole function receives an input from the frontend which should be uuid, taskid, and friendid
-# The function will only work when the frontend runs this and will always approve given that the variables given match
-# This function also requires that the tasks is listed as pending for approval and has an image proof
-# Will not work otherwise
-# API Gateway is under the BuddySystemAPI /proof_approval route
+dynamodb = boto3.resource("dynamodb")
+client = boto3.client("dynamodb")
 
-def lambda_handler(event, context):
-    dynamodb = boto3.resource("dynamodb")
-    table = dynamodb.Table("BuddySystem_Tasks")
-    friends_table = dynamodb.Table("buddy_system_friends")
+friends_table = dynamodb.Table(FRIENDS_TABLE_NAME)
 
-    # CORS headers
-    headers = {
-        "Access-Control-Allow-Headers": "Content-Type",
-        "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Methods": "OPTIONS,POST",
+
+def response(status_code, body):
+    return {
+        "statusCode": status_code,
+        "headers": {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "OPTIONS,POST",
+        },
+        "body": json.dumps(body, default=str),
     }
 
-    # Parse JSON body
+
+def build_pair_chat_id(user_a, user_b):
+    ordered = sorted([user_a, user_b])
+    return f"{ordered[0]}_{ordered[1]}"
+
+
+def lambda_handler(event, context):
     try:
-        body = json.loads(event.get("body") or "{}")
-    except Exception:
-        return {
-            "statusCode": 400,
-            "headers": headers,
-            "body": json.dumps({"message": "Invalid JSON body"}),
-        }
+        method = (
+            event.get("httpMethod")
+            or event.get("requestContext", {})
+            .get("http", {})
+            .get("method", "")
+        )
 
-    # Extract fields
-    user_id = body.get("uuid")
-    task_id = body.get("taskid")
-    friend_id = body.get("friendid")
+        if method == "OPTIONS":
+            return response(200, {"message": "CORS preflight successful."})
 
-    # Validation
-    if not user_id or not task_id or not friend_id:
-        return {
-            "statusCode": 400,
-            "headers": headers,
-            "body": json.dumps({"message": "userId, taskId and friendId are required"}),
-        }
+        if method != "POST":
+            return response(405, {"message": "Use POST."})
 
-    # Checks if the approver is a friend of the task owner
-    # Assuming that approval is only available to friends anyway this is essentially redundant
-    # But this will just act as a backup to confirm in case there is some error somewhere
-    try:
+        body = event.get("body") or {}
+        if isinstance(body, str):
+            body = json.loads(body) if body else {}
+
+        if not isinstance(body, dict):
+            return response(400, {"message": "Invalid request body."})
+
+        user_id = body.get("uuid")
+        task_id = body.get("taskid")
+        friend_id = body.get("friendid")
+
+        if not all(
+            isinstance(value, str) and value.strip()
+            for value in (user_id, task_id, friend_id)
+        ):
+            return response(400, {
+                "message": "uuid, taskid, and friendid are required."
+            })
+
+        user_id = user_id.strip()
+        task_id = task_id.strip()
+        friend_id = friend_id.strip()
+
+        raw_chat_id = body.get("chatId")
+        chat_id = (
+            raw_chat_id.strip()
+            if isinstance(raw_chat_id, str) and raw_chat_id.strip()
+            else build_pair_chat_id(user_id, friend_id)
+        )
+
+        if user_id == friend_id:
+            return response(400, {
+                "message": "A user cannot approve their own task."
+            })
+
         friend = friends_table.get_item(
-            Key={"userUuid": user_id, "friendUuid": friend_id}
-        )
-    except ClientError as e:
-        return {
-            "statusCode": 500,
-            "headers": headers,
-            "body": json.dumps({"message": str(e)}),
-        }
-
-    if "Item" not in friend:
-        return {
-            "statusCode": 403,
-            "headers": headers,
-            "body": json.dumps({"message": "You are not a friend of this user"}),
-        }
-
-    # Approves task in DynamoDB
-    # if ever a task is approved and an image is no longer needed just remove this part:
-    # attribute_exists(proofImageKey) AND
-    
-    now = int(time.time())
-
-    try:
-        table.update_item(
-            Key={"uuid": user_id, "taskid": task_id},
-            UpdateExpression="SET approvalStatus = :approved",
-            ConditionExpression=(
-                "attribute_exists(taskid) AND approvalStatus = :pending AND "
-                "attribute_exists(proofImageKey) AND expiresat > :now"
-            ),
-            ExpressionAttributeValues={
-                ":approved": "approved",
-                ":pending": "pending",
-                ":now": now,
-            },
-        )
-
-        return {
-            "statusCode": 200,
-            "headers": headers,
-            "body": json.dumps({"message": "Task approved successfully"}),
-        }
-
-    except ClientError as e:
-        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
-            return {
-                "statusCode": 409,
-                "headers": headers,
-                "body": json.dumps(
-                    {"message": "Task is not awaiting approval, or has expired"}
-                ),
+            Key={
+                "userUuid": user_id,
+                "friendUuid": friend_id,
             }
-        return {
-            "statusCode": 500,
-            "headers": headers,
-            "body": json.dumps({"message": str(e)}),
-        }
+        )
+
+        if "Item" not in friend:
+            return response(403, {
+                "message": "The approving user is not a friend of the task owner."
+            })
+
+        now = int(time.time())
+        grace_cutoff = now - 86400
+        approved_at = datetime.now(timezone.utc).isoformat()
+        task_key = f"{user_id}#{task_id}"
+
+        client.transact_write_items(
+            TransactItems=[
+                {
+                    "Update": {
+                        "TableName": TASKS_TABLE_NAME,
+                        "Key": {
+                            "uuid": {"S": user_id},
+                            "taskid": {"S": task_id},
+                        },
+                        "UpdateExpression": (
+                            "SET #approval = :approved, "
+                            "#st = :completed, "
+                            "updatedAt = :now"
+                        ),
+                        "ConditionExpression": (
+                            "attribute_exists(taskid) "
+                            "AND (attribute_not_exists(dueAt) OR dueAt > :cutoff)"
+                        ),
+                        "ExpressionAttributeNames": {
+                            "#approval": "approvalStatus",
+                            "#st": "status",
+                        },
+                        "ExpressionAttributeValues": {
+                            ":approved": {"S": "approved"},
+                            ":completed": {"S": "completed"},
+                            ":cutoff": {"N": str(grace_cutoff)},
+                            ":now": {"N": str(now)},
+                        },
+                    }
+                },
+                {
+                    "Put": {
+                        "TableName": APPROVALS_TABLE_NAME,
+                        "Item": {
+                            "chatId": {"S": chat_id},
+                            "taskKey": {"S": task_key},
+                            "uuid": {"S": user_id},
+                            "taskid": {"S": task_id},
+                            "approverUuid": {"S": friend_id},
+                            "approvalStatus": {"S": "approved"},
+                            "approvedAt": {"S": approved_at},
+                        },
+                        "ConditionExpression": (
+                            "attribute_not_exists(chatId) "
+                            "AND attribute_not_exists(taskKey)"
+                        ),
+                    }
+                },
+            ]
+        )
+
+        return response(200, {
+            "message": "Task approved successfully for this Streakmate chat.",
+            "chatId": chat_id,
+            "taskKey": task_key,
+            "approvalStatus": "approved",
+        })
+
+    except ClientError as error:
+        error_code = error.response["Error"]["Code"]
+
+        if error_code == "TransactionCanceledException":
+            reasons = error.response.get("CancellationReasons", [])
+            print("TransactionCanceledException reasons:", json.dumps(reasons, default=str))
+            return response(409, {
+                "message": (
+                    "Approval could not be completed. The task may have "
+                    "expired, lack proof, or already be approved in this chat."
+                ),
+                "reasons": reasons,
+            })
+
+        print("DynamoDB ERROR:", error.response["Error"])
+        return response(500, {
+            "message": "Database operation failed."
+        })
+
+    except (ValueError, json.JSONDecodeError):
+        return response(400, {"message": "Invalid JSON body."})
+
+    except Exception as error:
+        print("ERROR:", str(error))
+        return response(500, {"message": "Internal server error."})
