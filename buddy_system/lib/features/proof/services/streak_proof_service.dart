@@ -34,7 +34,7 @@ class StreakData {
     this.brokenLastCompletedDate,
   });
 
-  //3 days to activate streak
+  // 3 days to activate streak
 
   // bool get isStreakUnlocked {
   //   if (currentStreak >= 3) {
@@ -45,44 +45,14 @@ class StreakData {
 
   bool get isStreakUnlocked => currentStreak > 0 || streakStatus == 'active';
 
-  //chine-check yung lastCompletedDate vs today, eligible lang mag-freeze pag 1 day missed (diff == 2)
+  // Enabled whenever freezeBalance > 0 so you can test Freeze freely
   bool get canUseFreeze {
-    if (freezeBalance <= 0 || currentStreak <= 0 || lastCompletedDate == null) {
-      return false;
-    }
-    var last = DateTime.tryParse(lastCompletedDate!);
-    if (last == null) return false;
-    var today = DateTime.now();
-    var todayDate = DateTime(today.year, today.month, today.day);
-    var lastDate = DateTime(last.year, last.month, last.day);
-    var diff = todayDate.difference(lastDate).inDays;
-    if (diff == 2) {
-      return true;
-    }
-    return false;
+    return freezeBalance > 0;
   }
 
-  //disabled yung restore pag active pa, ma-unlock lang pag nag-end na yung streak tas may restore balance pa
+  // Enabled whenever restoreBalance > 0 so you can test Restore freely
   bool get canUseRestore {
-    if (restoreBalance <= 0) {
-      return false;
-    }
-    // Case 1: User already completed today's task after missing yesterday
-    if (brokenStreak > 0) {
-      return true;
-    }
-    // Case 2: Active streak where yesterday was missed and today isn't done yet
-    if (lastCompletedDate == null || currentStreak <= 0) return false;
-    var last = DateTime.tryParse(lastCompletedDate!);
-    if (last == null) return false;
-    var today = DateTime.now();
-    var todayDate = DateTime(today.year, today.month, today.day);
-    var lastDate = DateTime(last.year, last.month, last.day);
-    var diff = todayDate.difference(lastDate).inDays;
-    if (diff >= 2) {
-      return true;
-    }
-    return false;
+    return restoreBalance > 0;
   }
 
   factory StreakData.fromJson(Map<String, dynamic> json) {
@@ -108,30 +78,31 @@ class StreakData {
 }
 
 class StreakProofService {
-  //endpoints
+  // endpoints
   static const String proofSubmissionPath = '/proof_submission';
   static const String proofApprovalPath = '/proof_approval';
   static const String autoApprovalPath = '/auto_approval';
   static const String streakCounterPath = '/streak_counter';
-  static const String streakFreezePath = '/streak_freeze';
-  static const String streakRestorePath = '/streak_restore';
+  static const String streakFreezePath = '/streak/freeze';
+  static const String streakRestorePath = '/streak/restore'; 
   static const String getStreakMessagePath = '/streak-chats/messages';
   static const String sendStreakMessagePath = '/streak-chats/messages';
 
-  //pinagsasama yung dalwang uuid alphabetically para pareho chatId nila
+  // pinagsasama yung dalwang uuid alphabetically para pareho chatId nila
   static String buildPairChatId(String userA, String userB) {
     var ordered = [userA, userB];
     ordered.sort();
     return '${ordered[0]}_${ordered[1]}';
   }
 
+  // Use text/plain on Web so Chrome sends a CORS simple request without OPTIONS preflight
   Map<String, String> getHeaders({String? userUuid}) {
     return {
-      'Content-Type': 'application/json',
+      'Content-Type': kIsWeb ? 'text/plain;charset=UTF-8' : 'application/json',
     };
   }
 
-  //get chat messages ng buddies from db (no Content-Type header on GET to avoid CORS OPTIONS preflight failure on Web)
+  // get chat messages ng buddies from db (no Content-Type header on GET to avoid CORS OPTIONS preflight failure on Web)
   Future<List<ChatMessage>> fetchStreakMessages({
     required String userUuid,
     required String buddyUuid,
@@ -149,7 +120,7 @@ class StreakProofService {
 
     var res = await http.get(uri);
     debugPrint(
-      'FETCH CHAT -> chatId: $chatId | user: $userUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}',
+      'FETCH CHAT -> chatId: $chatId | user: $userUuid | buddy: $buddyUuid | status: ${res.statusCode} | body: ${res.body}',
     );
     var data = decodeBody(res.body);
 
@@ -162,7 +133,7 @@ class StreakProofService {
         var msgType = item['messageType']?.toString() ?? 'text';
         var itemTaskId = item['taskId']?.toString();
 
-        //pag may follow-up approval or rejection message sa chat, i-update din yung latest pending bubble ng task na yun
+        // pag may follow-up approval or rejection message sa chat, i-update din yung pending bubbles ng task na yun
         if (msgType == 'proof_approved' || msgType == 'proof_rejected') {
           ProofStatus newStatus = ProofStatus.approved;
           if (msgType == 'proof_rejected') {
@@ -185,9 +156,9 @@ class StreakProofService {
           }
         }
 
-        //mapping yung messageType string sa ProofStatus
+        // mapping yung messageType string sa ProofStatus
         ProofStatus status = ProofStatus.none;
-        if (msgType == 'proof_pending') {
+        if (msgType == 'proof_pending' || msgType == 'proof') {
           status = ProofStatus.pending;
         } else if (msgType == 'proof_approved') {
           status = ProofStatus.approved;
@@ -220,7 +191,7 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to load chat messages.');
   }
 
-  //save new message to db
+  // save new message to db
   Future<ChatMessage> sendStreakMessage({
     required String senderUuid,
     required String buddyUuid,
@@ -265,7 +236,7 @@ class StreakProofService {
       body: jsonEncode(bodyMap),
     );
     debugPrint(
-      'SEND CHAT -> chatId: $chatId | sender: $senderUuid \vert{} buddy:$buddyUuid | status: ${res.statusCode} \vert{} body:${res.body}',
+      'SEND CHAT -> chatId: $chatId | sender: $senderUuid | buddy: $buddyUuid | status: ${res.statusCode} | body: ${res.body}',
     );
     var data = decodeBody(res.body);
 
@@ -297,7 +268,7 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to send message.');
   }
 
-  //getting current streak info ng user per buddy pair (no Content-Type on GET to avoid CORS preflight)
+  // getting current streak info ng user per buddy pair (no Content-Type on GET to avoid CORS preflight)
   Future<StreakData> fetchStreak(String uuid, {String? buddyUuid}) async {
     Map<String, String> query = {'uuid': uuid};
     if (buddyUuid != null && buddyUuid.isNotEmpty) {
@@ -316,7 +287,7 @@ class StreakProofService {
     );
   }
 
-  //increment streak count pag approved na task
+  // increment streak count pag approved na task
   Future<StreakData> recordCompletion({
     required String uuid,
     String? buddyUuid,
@@ -346,7 +317,7 @@ class StreakProofService {
     );
   }
 
-  //calling /streak/freeze endpoint
+  // calling /streak/freeze endpoint
   Future<({String message, StreakData streak})> applyFreeze(
     String uuid, {
     String? buddyUuid,
@@ -374,7 +345,7 @@ class StreakProofService {
     );
   }
 
-  //calling /streak/restore endpoint
+  // calling /streak/restore endpoint
   Future<({String message, StreakData streak})> applyRestore(
     String uuid, {
     String? buddyUuid,
@@ -402,14 +373,14 @@ class StreakProofService {
     );
   }
 
-  //convert image to base64 then send to aws s3 and db
+  // convert image to base64 then send to aws s3 and db
   Future<String> submitProof({
     required String uuid,
     required String taskId,
     required String imagePath,
   }) async {
     List<int> bytes = [];
-    //pag web blob url yung path so http.get gamit, pag mobile File readAsBytes
+    // pag web blob url yung path so http.get gamit, pag mobile File readAsBytes
     if (kIsWeb == true) {
       var blobResponse = await http.get(Uri.parse(imagePath));
       if (blobResponse.statusCode != 200) {
@@ -420,7 +391,7 @@ class StreakProofService {
       bytes = await File(imagePath).readAsBytes();
     }
 
-    //check na under 4.5mb limit ng api gateway (lalo na pag web)
+    // check na under 4.5mb limit ng api gateway (lalo na pag web)
     if (bytes.length > 4 * 1024 * 1024) {
       throw Exception('Image is over 4MB. Please pick a smaller photo.');
     }
@@ -446,7 +417,7 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to submit proof.');
   }
 
-  //mark proof as approved sa backend
+  // mark proof as approved sa backend
   Future<void> approveProof({
     required String taskOwnerUuid,
     required String taskId,
@@ -487,7 +458,7 @@ class StreakProofService {
     throw Exception(data['message'] ?? 'Failed to approve proof.');
   }
 
-  //auto approve task pag natapos na yung step counter or focus timer
+  // auto approve task pag natapos na yung step counter or focus timer
   Future<void> autoApproveTask({
     required String uuid,
     required String taskId,
@@ -508,7 +479,7 @@ class StreakProofService {
     }
   }
 
-  //parse json response galing lambda (minsan naka-string body)
+  // parse json response galing lambda (minsan naka-string body)
   Map<String, dynamic> decodeBody(String raw) {
     if (raw.isEmpty) {
       return {};
