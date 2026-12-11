@@ -148,67 +148,45 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          onPressed: () async {
-                            final targetState = !notifProvider.alertsEnabled;
-                            final success = await notifProvider
-                                .setAlertsEnabled(targetState);
-                            if (!context.mounted) return;
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onPressed: () async {
+                        final targetState = !notifProvider.alertsEnabled;
+                        final success = await notifProvider
+                            .setAlertsEnabled(targetState);
+                        if (!context.mounted) return;
 
-                            if (targetState && success) {
-                              AppSnackBar.showSuccess(
-                                context,
-                                'Notifications enabled!',
-                              );
-                            } else if (targetState && !success) {
-                              AppSnackBar.showError(
-                                context,
-                                'Permission blocked. Allow notifications in Chrome site settings.',
-                              );
-                            } else {
-                              AppSnackBar.showSuccess(
-                                context,
-                                'Notifications disabled.',
-                              );
-                            }
-                          },
-                          icon: Icon(
-                            notifProvider.alertsEnabled
-                                ? Icons.notifications_off_outlined
-                                : Icons.notifications_active_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            notifProvider.alertsEnabled
-                                ? 'Disable Alerts'
-                                : 'Enable Alerts',
-                          ),
-                        ),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          onPressed: () async {
-                            await notifProvider.simulateDemoNotifications();
-                            if (!context.mounted) return;
-                            AppSnackBar.showSuccess(
-                              context,
-                              'Triggered sample chat & streak alerts!',
-                            );
-                          },
-                          icon: const Icon(Icons.bolt_rounded, size: 18),
-                          label: const Text('Test Alerts (Demo)'),
-                        ),
-                      ],
+                        if (targetState && success) {
+                          AppSnackBar.showSuccess(
+                            context,
+                            'Notifications enabled!',
+                          );
+                        } else if (targetState && !success) {
+                          AppSnackBar.showError(
+                            context,
+                            'Permission blocked. Allow notifications in Chrome site settings.',
+                          );
+                        } else {
+                          AppSnackBar.showSuccess(
+                            context,
+                            'Notifications disabled.',
+                          );
+                        }
+                      },
+                      icon: Icon(
+                        notifProvider.alertsEnabled
+                            ? Icons.notifications_off_outlined
+                            : Icons.notifications_active_outlined,
+                        size: 18,
+                      ),
+                      label: Text(
+                        notifProvider.alertsEnabled
+                            ? 'Disable Alerts'
+                            : 'Enable Alerts',
+                      ),
                     ),
                   ],
                 ),
