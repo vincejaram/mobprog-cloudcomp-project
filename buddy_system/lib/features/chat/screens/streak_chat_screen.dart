@@ -900,16 +900,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       int latestStreak = widget.chatRoom.currentStreak;
       if (currentUserUuid != DummyChatData.currentUserId &&
           isDummyMessage == false) {
-        await streakProofService.recordCompletion(
+        final senderStreak = await streakProofService.recordCompletion(
           uuid: msg.senderId,
           buddyUuid: currentUserUuid,
         );
-
-        var updatedStreak = await streakProofService.recordCompletion(
-          uuid: currentUserUuid,
-          buddyUuid: widget.chatRoom.buddyUuid,
-        );
-        latestStreak = updatedStreak.currentStreak;
 
         final myStreak = await streakProofService.fetchStreak(
           currentUserUuid,
@@ -919,9 +913,18 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
         if (mounted == false) return;
         setState(() {
-          streakData = updatedStreak;
+          streakData = myStreak;
           widget.chatRoom.currentStreak = latestStreak;
         });
+
+        await streakProofService.sendStreakMessage(
+          senderUuid: currentUserUuid,
+          buddyUuid: widget.chatRoom.buddyUuid,
+          messageText: 'Approved ${widget.chatRoom.buddyName}\'s proof!',
+          messageType: 'proof_approved',
+          streakSnapshot: senderStreak.currentStreak,
+          taskId: msg.taskId,
+        );
       }
 
       // confirmation message sa chat
