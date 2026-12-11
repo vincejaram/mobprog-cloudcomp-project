@@ -192,22 +192,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 : 'Enable Alerts',
                           ),
                         ),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size(0, 40),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                          ),
-                          onPressed: () async {
-                            await notifProvider.simulateDemoNotifications();
-                            if (!context.mounted) return;
-                            AppSnackBar.showSuccess(
-                              context,
-                              'Triggered sample chat & streak alerts!',
-                            );
-                          },
-                          icon: const Icon(Icons.bolt_rounded, size: 18),
-                          label: const Text('Test Alerts (Demo)'),
-                        ),
                       ],
                     ),
                   ],
