@@ -168,11 +168,16 @@ class StreakProofService {
           if (msgType == 'proof_rejected') {
             newStatus = ProofStatus.rejected;
           }
-          for (int i = parsedMessages.length - 1; i >= 0; i--) {
-            if (parsedMessages[i].proofStatus == ProofStatus.pending) {
-              if (itemTaskId == null ||
-                  itemTaskId.isEmpty ||
+          if (itemTaskId != null && itemTaskId.isNotEmpty) {
+            for (int i = parsedMessages.length - 1; i >= 0; i--) {
+              if (parsedMessages[i].proofStatus == ProofStatus.pending &&
                   parsedMessages[i].taskId == itemTaskId) {
+                parsedMessages[i].proofStatus = newStatus;
+              }
+            }
+          } else {
+            for (int i = parsedMessages.length - 1; i >= 0; i--) {
+              if (parsedMessages[i].proofStatus == ProofStatus.pending) {
                 parsedMessages[i].proofStatus = newStatus;
                 break;
               }
@@ -460,9 +465,26 @@ class StreakProofService {
     );
     var data = decodeBody(res.body);
 
-    if (res.statusCode != 200) {
-      throw Exception(data['message'] ?? 'Failed to approve proof.');
+    if (res.statusCode == 200) {
+      return;
     }
+
+    // pag 409 occurred bcs BuddySystem_StreakTaskApprovals already recorded the approval, treat as success pa rin
+    if (res.statusCode == 409 && data['reasons'] is List) {
+      final reasons = data['reasons'] as List;
+      final taskUpdateFailed = reasons.isNotEmpty &&
+          reasons[0] is Map &&
+          reasons[0]['Code'] == 'ConditionalCheckFailed';
+      final alreadyApprovedInChat = reasons.length > 1 &&
+          reasons[1] is Map &&
+          reasons[1]['Code'] == 'ConditionalCheckFailed';
+
+      if (!taskUpdateFailed && alreadyApprovedInChat) {
+        return;
+      }
+    }
+
+    throw Exception(data['message'] ?? 'Failed to approve proof.');
   }
 
   //auto approve task pag natapos na yung step counter or focus timer
