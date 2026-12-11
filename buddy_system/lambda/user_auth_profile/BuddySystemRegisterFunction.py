@@ -3,6 +3,7 @@ import uuid
 import boto3
 from boto3.dynamodb.conditions import Attr
 
+
 def lambda_handler(event, context):
     dynamodb = boto3.resource("dynamodb")
     table = dynamodb.Table("buddy_system_users")
@@ -25,40 +26,36 @@ def lambda_handler(event, context):
             "lastName",
         ]
         for field in required_fields:
-            if field not in body or not str(body[field]).strip():
+            if field not in body or not body[field]:
                 return {
                     "statusCode": 400,
                     "headers": headers,
                     "body": json.dumps({"message": f"Missing required field: {field}"}),
                 }
 
+        if len(body["password"]) < 8:
+            return {
+                "statusCode": 400,
+                "headers": headers,
+                "body": json.dumps({"message": "Password must be at least 8 characters long"}),
+            }
+
         username = body["username"].strip()
         email = body["email"].strip()
         body["username"] = username
         body["email"] = email
 
-        existing_username = table.scan(
-            FilterExpression=Attr("username").eq(username),
+        existing_user = table.scan(
+            FilterExpression=Attr("username").eq(username) | Attr("email").eq(email),
             ProjectionExpression="#u",
             ExpressionAttributeNames={"#u": "uuid"},
         )
-        if existing_username.get("Count", 0) > 0:
-            return {
-                "statusCode": 400,
-                "headers": headers,
-                "body": json.dumps({"message": "Username already exists"}),
-            }
 
-        existing_email = table.scan(
-            FilterExpression=Attr("email").eq(email),
-            ProjectionExpression="#u",
-            ExpressionAttributeNames={"#u": "uuid"},
-        )
-        if existing_email.get("Count", 0) > 0:
+        if existing_user["Count"] > 0:
             return {
                 "statusCode": 400,
                 "headers": headers,
-                "body": json.dumps({"message": "Email already exists"}),
+                "body": json.dumps({"message": "Username or email already exists"}),
             }
 
         if body.get("uuid") in [None, "", "0"]:
@@ -69,10 +66,13 @@ def lambda_handler(event, context):
 
         table.put_item(Item=body)
 
+        response_data = dict(body)
+        response_data.pop("password", None)
+
         return {
             "statusCode": 200,
             "headers": headers,
-            "body": json.dumps({"message": f"User {username} added successfully", "data": body}),
+            "body": json.dumps({"message": f"User {username} added successfully", "data": response_data}),
         }
 
     except Exception as e:

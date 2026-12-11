@@ -102,24 +102,8 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: IconButton.outlined(
-                      tooltip: 'Theme Settings',
-                      onPressed: () {
-                        Navigator.of(context)
-                            .pushNamed(AppRoutes.settings);
-                      },
-                      icon: Icon(
-                        isDark
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined,
-                        size: 20,
-                      ),
-                    ),
-                  ),
                   const SizedBox(height: AppSpacing.sm),
-                  const AppLogo(size: 150, showText: true, showTagline: true),
+                  const AppLogo(size: 100, showText: true, showTagline: true),
                   const SizedBox(height: AppSpacing.xl),
                   ThemeAwareCard(
                     child: Form(

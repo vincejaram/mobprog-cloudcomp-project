@@ -9,12 +9,14 @@ class ProfileProvider extends ChangeNotifier {
   final ApiProfileService _profileService;
 
   ProfileProvider({required ApiProfileService profileService})
-      : _profileService = profileService;
+    : _profileService = profileService;
 
   bool _isSaving = false;
+  bool _isChangingPassword = false;
   String? _errorMessage;
 
   bool get isSaving => _isSaving;
+  bool get isChangingPassword => _isChangingPassword;
   String? get errorMessage => _errorMessage;
 
   void clearError() {
@@ -32,10 +34,12 @@ class ProfileProvider extends ChangeNotifier {
     String? bio,
     Uint8List? newAvatarImage,
     String avatarContentType = 'image/jpeg',
-    bool removeAvatar = false
+    bool removeAvatar = false,
   }) async {
     if (_isSaving) {
-      return ProfileActionResult.failure('Save already in progress.');
+      return ProfileActionResult.failure(
+        'Save already in progress.',
+      );
     }
 
     _isSaving = true;
@@ -65,15 +69,63 @@ class ProfileProvider extends ChangeNotifier {
       );
 
       _isSaving = false;
+
       if (!result.success) {
         _errorMessage = result.message;
       }
+
       notifyListeners();
       return result;
     } catch (e) {
       _isSaving = false;
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
+
       notifyListeners();
+
+      return ProfileActionResult.failure(_errorMessage!);
+    }
+  }
+
+  // CHANGE PASSWORD
+  Future<ProfileActionResult> changePassword({
+    required UserModel currentUser,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (_isChangingPassword) {
+      return ProfileActionResult.failure(
+        'Password change already in progress.',
+      );
+    }
+
+    _isChangingPassword = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final result = await _profileService.changePassword(
+        uuid: currentUser.uuid,
+        username: currentUser.username,
+        email: currentUser.email,
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+      );
+
+      _isChangingPassword = false;
+
+      if (!result.success) {
+        _errorMessage = result.message;
+      }
+
+      notifyListeners();
+      return result;
+    } catch (e) {
+      _isChangingPassword = false;
+
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+
+      notifyListeners();
+
       return ProfileActionResult.failure(_errorMessage!);
     }
   }

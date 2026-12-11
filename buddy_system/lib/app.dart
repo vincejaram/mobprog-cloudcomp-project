@@ -119,8 +119,8 @@ class _BuddySystemAppState extends State<BuddySystemApp> {
       //     : const LoginScreen(),
       // show splash screen muna bago login screen
       home: const SplashScreen(
-      nextScreen: InitialAuthScreen(),
-    ),
+        nextScreen: InitialAuthScreen(),
+      ),
       routes: {
         AppRoutes.tasksReports: (_) => const TaskScreen(),
         AppRoutes.login: (_) => const LoginScreen(),
