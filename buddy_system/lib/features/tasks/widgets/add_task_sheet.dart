@@ -22,13 +22,13 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _stepGoalController = TextEditingController(text: '5000');
-  final _timerMinutesController = TextEditingController(text: '25');
+  final _timerMinutesController = TextEditingController();
 
   late String _selectedCategory;
   bool _enableStepCounter = false;
   bool _enableFocusTimer = false;
 
-  // checking kung may step/walk keyword sa task title bago payagan step counter
+  // Check if task title mentions step/walk keyword before allowing step counter
   bool get _titleMentionsStepCounter {
     final normalized = _titleController.text.trim().toLowerCase();
     if (normalized.isEmpty) return false;
@@ -55,13 +55,17 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     super.initState();
     final categories = context.read<TasksProvider>().categories;
     _selectedCategory = categories.first;
-    //disable agad step counter switch if hindi naka-mention step/walk sa title
+
     _titleController.addListener(() {
       if (!_titleMentionsStepCounter && _enableStepCounter) {
         setState(() => _enableStepCounter = false);
       } else {
         setState(() {});
       }
+    });
+
+    _timerMinutesController.addListener(() {
+      setState(() {});
     });
   }
 
@@ -82,10 +86,8 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
 
     String finalDescription = _descriptionController.text.trim();
     int? parsedSteps;
-    //for 'Physical Activity' category kapag step task ise-save
     String effectiveCategory = _selectedCategory;
 
-    //naka-enable/valid muna title bago mag-attach ng [steps:n]
     if (_enableStepCounter && _titleMentionsStepCounter && !_enableFocusTimer) {
       effectiveCategory =
           _resolvePhysicalActivityCategory(tasksProvider.categories);
@@ -97,12 +99,16 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
       }
     }
 
+    // Only attach [timer:N] (auto-approve) if a duration was explicitly provided
     if (_enableFocusTimer && !_enableStepCounter) {
-      final parsedMinutes = int.tryParse(_timerMinutesController.text.trim());
-      if (parsedMinutes != null && parsedMinutes > 0) {
-        finalDescription = finalDescription.isEmpty
-            ? '[timer:$parsedMinutes]'
-            : '$finalDescription [timer:$parsedMinutes]';
+      final rawTimer = _timerMinutesController.text.trim();
+      if (rawTimer.isNotEmpty) {
+        final parsedMinutes = int.tryParse(rawTimer);
+        if (parsedMinutes != null && parsedMinutes > 0) {
+          finalDescription = finalDescription.isEmpty
+              ? '[timer:$parsedMinutes]'
+              : '$finalDescription [timer:$parsedMinutes]';
+        }
       }
     }
 
@@ -117,7 +123,6 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
     if (!mounted) return;
 
     if (result.success) {
-      // turn ON pedometer immediately pag step task ni-log
       await pedoProvider.syncWithUserTasks(
         userUuid: widget.userUuid,
         tasks: tasksProvider.allTasks,
@@ -134,9 +139,9 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final tasksProvider = context.watch<TasksProvider>();
-    // pwede lang i-toggle step counter may step/walk na nakalagay sa title
     final canTrackSteps = _titleMentionsStepCounter;
     final isStepLocked = canTrackSteps && _enableStepCounter;
+    final hasPresetTimer = _timerMinutesController.text.trim().isNotEmpty;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -224,7 +229,6 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                       },
               ),
               const SizedBox(height: AppSpacing.sm),
-              //naka-disable switch pag walang step/walk sa task title or naka-on focus timer
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
@@ -239,15 +243,16 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                           : 'Include "step" or "walk" in the task title to enable step counter tracking',
                 ),
                 value: canTrackSteps && _enableStepCounter && !_enableFocusTimer,
-                onChanged: (!tasksProvider.isSaving && canTrackSteps && !_enableFocusTimer)
+                onChanged: (!tasksProvider.isSaving &&
+                        canTrackSteps &&
+                        !_enableFocusTimer)
                     ? (val) {
                         setState(() {
                           _enableStepCounter = val;
-                          //off focus timer para hindi magsabay
                           if (val) {
                             _enableFocusTimer = false;
-                            //automatic physical activity pag naka-on step counter
-                            _selectedCategory = _resolvePhysicalActivityCategory(
+                            _selectedCategory =
+                                _resolvePhysicalActivityCategory(
                               tasksProvider.categories,
                             );
                           }
@@ -274,7 +279,6 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 ),
               ],
 
-              //naka-disable focus timer pag naka-on step counter
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 title: const Text(
@@ -284,7 +288,9 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 subtitle: Text(
                   isStepLocked
                       ? 'Turn off Step Counter first to enable focus timer'
-                      : 'Setting a locked in-app timer duration to auto-approve this task',
+                      : hasPresetTimer
+                          ? 'Locked duration set — auto-approves & sends to all buddies when done'
+                          : 'Leave duration blank to pick time later (requires buddy approval)',
                 ),
                 value: _enableFocusTimer && !isStepLocked,
                 onChanged: (!tasksProvider.isSaving && !isStepLocked)
@@ -300,34 +306,51 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
                 const SizedBox(height: 4),
                 Wrap(
                   spacing: 8,
-                  children: [1, 15, 25, 45].map((mins) {
-                    final isSelected =
-                        _timerMinutesController.text.trim() == '$mins';
-                    return ChoiceChip(
-                      label: Text('$mins min'),
-                      selected: isSelected,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Flexible (Pick Later)'),
+                      selected: _timerMinutesController.text.trim().isEmpty,
                       onSelected: tasksProvider.isSaving
                           ? null
                           : (_) {
                               setState(() {
-                                _timerMinutesController.text = '$mins';
+                                _timerMinutesController.clear();
                               });
                             },
-                    );
-                  }).toList(),
+                    ),
+                    ...[1, 15, 25, 45].map((mins) {
+                      final isSelected =
+                          _timerMinutesController.text.trim() == '$mins';
+                      return ChoiceChip(
+                        label: Text('$mins min'),
+                        selected: isSelected,
+                        onSelected: tasksProvider.isSaving
+                            ? null
+                            : (selected) {
+                                setState(() {
+                                  _timerMinutesController.text =
+                                      selected ? '$mins' : '';
+                                });
+                              },
+                      );
+                    }),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 CustomTextField(
                   controller: _timerMinutesController,
-                  label: 'Focus Duration (Minutes)',
+                  label: 'Focus Duration in Minutes (Optional)',
                   prefixIcon: Icons.timer_rounded,
                   keyboardType: TextInputType.number,
                   enabled: !tasksProvider.isSaving,
                   validator: (val) {
                     if (!_enableFocusTimer) return null;
-                    final parsed = int.tryParse((val ?? '').trim());
+                    final trimmed = (val ?? '').trim();
+                    if (trimmed.isEmpty) return null;
+                    final parsed = int.tryParse(trimmed);
                     if (parsed == null || parsed <= 0 || parsed > 240) {
-                      return 'Enter a valid duration between 1 and 240 minutes.';
+                      return 'Enter 1–240 minutes, or leave blank for flexible duration.';
                     }
                     return null;
                   },

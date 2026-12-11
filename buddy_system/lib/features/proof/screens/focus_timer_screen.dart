@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:buddy_system/config/app_config.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/widgets/app_feedback.dart';
 import '../../../models/chat.dart';
+import '../../friends/providers/friends_provider.dart';
+import '../../tasks/providers/tasks_provider.dart';
 import '../services/streak_proof_service.dart';
 
 enum FocusTimerStatus { running, gracePeriod, completed, failed }
@@ -71,8 +74,8 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
 
     _totalSeconds =
         widget.durationSeconds != null && widget.durationSeconds! > 0
-        ? widget.durationSeconds!
-        : math.max(1, widget.durationMinutes) * 60;
+            ? widget.durationSeconds!
+            : math.max(1, widget.durationMinutes) * 60;
 
     _remainingSeconds = _totalSeconds;
     _graceRemaining = widget.gracePeriodSeconds;
@@ -218,6 +221,25 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
     _startCountdown();
   }
 
+  /// Always resolve all accepted buddies so Focus Timer is always Send to All
+  Future<List<String>> _resolveAllRecipientBuddies() async {
+    final friendsProvider = context.read<FriendsProvider>();
+    if (friendsProvider.acceptedFriends.isEmpty &&
+        !friendsProvider.isLoadingFriends) {
+      await friendsProvider.loadFriends(widget.userUuid);
+    }
+
+    final merged = <String>{
+      ...widget.targetBuddyUuids
+          .where((id) => id.isNotEmpty && id != widget.userUuid),
+      ...friendsProvider.acceptedFriends
+          .map((f) => f.friendUuid)
+          .where((id) => id.isNotEmpty && id != widget.userUuid),
+    };
+
+    return merged.toList();
+  }
+
   Future<void> _handleTimerCompleted() async {
     if (_isSubmittingProof || _proofSubmitted) return;
 
@@ -227,9 +249,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
     });
 
     try {
-      final validBuddies = widget.targetBuddyUuids
-          .where((id) => id.isNotEmpty && id != widget.userUuid)
-          .toList();
+      final validBuddies = await _resolveAllRecipientBuddies();
 
       if (validBuddies.isEmpty) {
         throw Exception('No accepted buddy found to send timer proof.');
@@ -240,6 +260,11 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
           uuid: widget.userUuid,
           taskId: widget.taskId,
         );
+
+        // Refresh TasksProvider immediately so TaskScreen shows the task as completed
+        if (mounted) {
+          await context.read<TasksProvider>().loadTasks(widget.userUuid);
+        }
       }
 
       final proofText = widget.isAutoApprove
@@ -255,9 +280,8 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
           senderUuid: widget.userUuid,
           buddyUuid: buddyUuid,
           messageText: proofText,
-          messageType: widget.isAutoApprove
-              ? 'proof_approved'
-              : 'proof_pending',
+          messageType:
+              widget.isAutoApprove ? 'proof_approved' : 'proof_pending',
           taskId: widget.taskId,
           taskCategory: widget.taskCategory,
           taskTitle: widget.taskTitle,
@@ -279,8 +303,8 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
       AppSnackBar.showSuccess(
         context,
         widget.isAutoApprove
-            ? 'Focus goal complete! Task auto-approved.'
-            : 'Focus session complete! Proof sent for buddy approval.',
+            ? 'Focus goal complete! Task auto-approved & sent to all buddies.'
+            : 'Focus session complete! Proof sent to all buddies for approval.',
       );
     } catch (e) {
       if (!mounted) return;
@@ -322,7 +346,6 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
     return '${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
-  // Theme colors are taken from the active application theme.
   Color get _surfaceColor => Theme.of(context).colorScheme.surface;
   Color get _textColor => Theme.of(context).colorScheme.onSurface;
   Color get _mutedColor =>
@@ -444,8 +467,8 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                     color: success,
                     icon: Icons.check_circle_rounded,
                     text: widget.isAutoApprove
-                        ? 'Session complete! Task auto-approved across ${_sentBuddyUuids.length} buddy(s).'
-                        : 'Session complete! Proof sent to ${_sentBuddyUuids.length} buddy(s) for approval.',
+                        ? 'Session complete! Task auto-approved across all ${_sentBuddyUuids.length} buddy(s).'
+                        : 'Session complete! Proof sent to all ${_sentBuddyUuids.length} buddy(s) for approval.',
                   ),
 
                 if (_status == FocusTimerStatus.completed &&
@@ -514,7 +537,7 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
                 ),
 
                 const Spacer(),
-                                if (isLocked)
+                if (isLocked)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 16),
                     child: Text(

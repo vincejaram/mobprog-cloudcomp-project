@@ -6,20 +6,16 @@ import '../../../config/app_config.dart';
 import '../../../core/services/world_time_service.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/user_avatar.dart';
-import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../chat/screens/streak_chat_list_screen.dart';
 import '../../friends/screens/friends_screen.dart';
-import '../../friends/services/api_friends_service.dart';
 import '../../pedometer/providers/pedometer_provider.dart';
 import '../../pedometer/screens/pedometer_screen.dart';
 import '../../profile/screens/profile_screen.dart';
-import '../../proof/services/streak_proof_service.dart';
 import '../../proof/widgets/quick_proof_helper.dart';
 import '../../reporting/screens/issue_report_screen.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../../tasks/screens/task_screen.dart';
-import '../../tasks/services/tasks_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,8 +25,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // Flag for the Send to All check icon when approved by all streakmates
-  bool _approvedByAllStreakmates = false;
   // Flag to prevent double-tapping on Streak Chats
   bool _isOpeningChats = false;
 
@@ -42,77 +36,13 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // Check active step task status and whether any task is approved by all accepted streakmates
+  // Refresh active step task status from server
   Future<void> _syncHomeStatus() async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null || !mounted) return;
 
     final pedoProvider = context.read<PedometerProvider>();
     await pedoProvider.refreshFromServer(user.uuid);
-
-    try {
-      final tasks = await TasksService().getTasks(userUuid: user.uuid);
-      final friends = await ApiFriendsService().getFriends(userUuid: user.uuid);
-      final acceptedFriends = friends
-          .where(
-            (f) =>
-                f.status.toLowerCase() == 'accepted' &&
-                f.friendUuid.isNotEmpty &&
-                f.friendUuid != user.uuid,
-          )
-          .toList();
-
-      if (acceptedFriends.isEmpty || tasks.isEmpty) {
-        if (mounted) {
-          setState(() => _approvedByAllStreakmates = false);
-        }
-        return;
-      }
-
-      final streakService = StreakProofService();
-      final now = WorldTimeService.currentManilaTime;
-      final taskIds = tasks
-          .where((t) => !t.isStepTask)
-          .map((t) => t.taskId)
-          .toSet();
-      bool anyTaskApprovedByAll = false;
-
-      for (final taskId in taskIds) {
-        bool approvedInAllChats = true;
-        for (final friend in acceptedFriends) {
-          final msgs = await streakService.fetchStreakMessages(
-            userUuid: user.uuid,
-            buddyUuid: friend.friendUuid,
-          );
-          final approvedForBuddy = msgs.any((m) {
-            final isMine = m.senderId == user.uuid;
-            final localTs = m.timestamp.toLocal();
-            final isToday =
-                localTs.year == now.year &&
-                localTs.month == now.month &&
-                localTs.day == now.day;
-            return isMine &&
-                isToday &&
-                m.taskId == taskId &&
-                m.proofStatus == ProofStatus.approved;
-          });
-          if (!approvedForBuddy) {
-            approvedInAllChats = false;
-            break;
-          }
-        }
-        if (approvedInAllChats) {
-          anyTaskApprovedByAll = true;
-          break;
-        }
-      }
-
-      if (mounted) {
-        setState(() => _approvedByAllStreakmates = anyTaskApprovedByAll);
-      }
-    } catch (_) {
-      // Preserve current state on transient error
-    }
   }
 
   // Open StreakChatListScreen even if camera is unavailable or permission is blocked
@@ -200,7 +130,6 @@ class _HomeScreenState extends State<HomeScreen> {
     required String title,
     required String subtitle,
     required VoidCallback? onTap,
-    bool showApprovedCheck = false,
     bool isDisabled = false,
   }) {
     final screenHeight = MediaQuery.sizeOf(context).height;
@@ -227,28 +156,17 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(screenWidth * 0.025),
-                      decoration: BoxDecoration(
-                        color: effectiveColor.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(
-                        icon,
-                        color: effectiveColor,
-                        size: screenHeight * 0.032,
-                      ),
-                    ),
-                    if (showApprovedCheck)
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: AppColors.success,
-                        size: 22,
-                      ),
-                  ],
+                Container(
+                  padding: EdgeInsets.all(screenWidth * 0.025),
+                  decoration: BoxDecoration(
+                    color: effectiveColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: effectiveColor,
+                    size: screenHeight * 0.032,
+                  ),
                 ),
                 SizedBox(height: screenHeight * 0.01),
                 Text(
@@ -356,7 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               SizedBox(height: screenHeight * 0.015),
-              // Row 1: Streak Chats & Send Proof to All
+              // Row 1: Streak Chats & Send to Many
               Expanded(
                 child: Row(
                   children: [
@@ -377,9 +295,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       icon: Icons.send_to_mobile_rounded,
                       iconColor: Colors.indigo,
                       cardTintColor: Colors.indigo.shade50,
-                      title: 'Send to All',
+                      title: 'Send to Many',
                       subtitle: 'Broadcast daily proof to buddies',
-                      showApprovedCheck: _approvedByAllStreakmates,
                       onTap: () {
                         QuickProofHelper.startQuickProofFlow(context);
                       },
