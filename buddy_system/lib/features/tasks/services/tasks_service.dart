@@ -69,11 +69,21 @@ class TasksService {
     return mergedById.values.toList();
   }
 
-  // auto-reset tasks that were completed on a previous Manila date
+  // auto-reset tasks that were completed on a previous Manila date and hide tasks scheduled for removal
   List<TaskModel> _applyDailyReset(List<TaskModel> tasks) {
     final todayKey = WorldTimeService.manilaTodayDateKey;
 
-    return tasks.map((task) {
+    final activeTasks = tasks.where((task) {
+      final removeDate = task.removeStartingDate;
+      if (removeDate != null &&
+          removeDate.isNotEmpty &&
+          removeDate.compareTo(todayKey) <= 0) {
+        return false;
+      }
+      return true;
+    });
+
+    return activeTasks.map((task) {
       if (!task.isCompleted) return task;
 
       final doneDay = task.completedDate ??
@@ -251,6 +261,62 @@ class TasksService {
           ? 'Task marked as Complete!'
           : 'Task marked as ${optimisticTask.statusLabel}.',
       task: optimisticTask,
+    );
+  }
+
+  Future<TaskActionResult> scheduleRemovalForTomorrow({
+    required String userUuid,
+    required String taskId,
+    required String removeStartingDate,
+  }) async {
+    try {
+      final uri = Uri.https(
+        AppConfig.apiUrl,
+        '${AppConfig.stage}/tasks/update',
+      );
+
+      final response = await http.post(
+        uri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'uuid': userUuid,
+          'taskId': taskId,
+          'removeStartingDate': removeStartingDate,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+        final updated = decoded['data'] is Map<String, dynamic>
+            ? TaskModel.fromJson(decoded['data'] as Map<String, dynamic>)
+            : null;
+        if (updated != null) {
+          await _upsertLocalTask(userUuid, updated);
+        }
+        return TaskActionResult.success(
+          message: decoded['message']?.toString() ??
+              'Task scheduled for removal tomorrow.',
+          task: updated,
+        );
+      }
+    } catch (_) {
+      // Local fallback
+    }
+
+    final current = await _loadLocalTasks(userUuid);
+    final idx = current.indexWhere((t) => t.taskId == taskId);
+    TaskModel? fallbackUpdated;
+    if (idx >= 0) {
+      fallbackUpdated = current[idx].copyWith(
+        removeStartingDate: removeStartingDate,
+      );
+      current[idx] = fallbackUpdated;
+      await _cacheTasksLocally(userUuid, current);
+    }
+
+    return TaskActionResult.success(
+      message: 'Task scheduled for removal tomorrow.',
+      task: fallbackUpdated,
     );
   }
 

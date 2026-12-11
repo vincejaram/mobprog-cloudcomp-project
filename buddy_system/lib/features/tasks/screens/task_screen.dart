@@ -263,7 +263,7 @@ class _TaskViewState extends State<_TaskView> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        'Swipe left to remove a task. Tasks complete automatically once your proof is approved.',
+                        'Swipe left to schedule task removal for tomorrow. Tasks complete automatically once your proof is approved.',
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: secondaryTextColor,
                         ),
@@ -276,7 +276,7 @@ class _TaskViewState extends State<_TaskView> {
                         padding: const EdgeInsets.only(
                           bottom: AppSpacing.sm,
                         ),
-                        // swipe left para mag-delete with confirmation dialog
+                        // swipe left para i-schedule yung removal starting tomorrow
                         child: Dismissible(
                           key: ValueKey(task.taskId),
                           direction: DismissDirection.endToStart,
@@ -295,34 +295,45 @@ class _TaskViewState extends State<_TaskView> {
                             ),
                           ),
                           confirmDismiss: (_) async {
-                            return await AppDialogs.showConfirmation(
+                            if (task.isScheduledForRemoval) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '"${task.title}" is already scheduled to be removed tomorrow.',
+                                  ),
+                                ),
+                              );
+                              return false;
+                            }
+
+                            final confirmed = await AppDialogs.showConfirmation(
                               context: context,
-                              title: 'Remove Task',
+                              title: 'Remove Task Starting Tomorrow',
                               message:
-                                  'Remove "${task.title}"? It will no longer appear for upcoming days starting tomorrow (you can always add it again later).',
-                              confirmLabel: 'Remove',
+                                  'Remove "${task.title}"? It will stay in today\'s list so today\'s streak stays fair, and disappear starting tomorrow.',
+                              confirmLabel: 'Remove Tomorrow',
                               isDestructive: true,
                             );
-                          },
-                          onDismissed: (_) async {
-                            //turn off agad pedometer pag finelete yung step task
-                            final pedoProvider = context
-                                .read<PedometerProvider>();
-                            final res = await tasksProvider.deleteTask(
-                              userUuid: user.uuid,
-                              taskId: task.taskId,
-                            );
-                            if (context.mounted && res.success) {
-                              await pedoProvider.syncWithUserTasks(
+
+                            if (confirmed == true && context.mounted) {
+                              final res = await tasksProvider
+                                  .scheduleTaskRemovalForTomorrow(
                                 userUuid: user.uuid,
-                                tasks: tasksProvider.allTasks,
+                                taskId: task.taskId,
                               );
-                              if (!context.mounted) return;
-                              AppSnackBar.showSuccess(
-                                context,
-                                'Task removed.',
-                              );
+                              if (!context.mounted) return false;
+                              if (res.success) {
+                                AppSnackBar.showSuccess(
+                                  context,
+                                  '"${task.title}" will be removed starting tomorrow.',
+                                );
+                              } else {
+                                AppSnackBar.showError(context, res.message);
+                              }
                             }
+
+                            // Keep the task card visible for the rest of today
+                            return false;
                           },
                           child: ThemeAwareCard(
                             padding: const EdgeInsets.all(AppSpacing.md),
@@ -504,6 +515,31 @@ class _TaskViewState extends State<_TaskView> {
                                                         ),
                                                   ),
                                                 ],
+                                              ),
+                                            ),
+                                          if (task.isScheduledForRemoval)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.deepOrange
+                                                    .withValues(alpha: 0.14),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Text(
+                                                'Removes tomorrow',
+                                                style: theme
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: Colors.deepOrange,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
                                               ),
                                             ),
                                           Row(

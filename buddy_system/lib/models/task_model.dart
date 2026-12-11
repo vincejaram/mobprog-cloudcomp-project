@@ -14,6 +14,7 @@ class TaskModel {
   final String? completedDate;
   final int? stepGoal;
   final int? timerMinutes;
+  final String? removeStartingDate;
 
   const TaskModel({
     required this.taskId,
@@ -27,12 +28,15 @@ class TaskModel {
     this.completedDate,
     this.stepGoal,
     this.timerMinutes,
+    this.removeStartingDate,
   });
 
   bool get isStepTask => stepGoal != null && stepGoal! > 0;
   bool get isTimerTask => timerMinutes != null && timerMinutes! > 0;
+  bool get isScheduledForRemoval =>
+      removeStartingDate != null && removeStartingDate!.isNotEmpty;
 
-  // clean description without the internal [steps:XXXX] or [timer:XX] markers
+  // linis description para matanggal [steps:XXXX] or [timer:XX] markers
   String get cleanDescription {
     return description
         .replaceAll(RegExp(r'\[steps:\d+\]'), '')
@@ -125,6 +129,7 @@ class TaskModel {
       completedDate: parsedCompletedDate,
       stepGoal: extractStepGoal(json),
       timerMinutes: extractTimerMinutes(json),
+      removeStartingDate: json['removeStartingDate']?.toString(),
     );
   }
 
@@ -142,6 +147,7 @@ class TaskModel {
       if (completedDate != null) 'completedDate': completedDate,
       if (stepGoal != null) 'stepGoal': stepGoal,
       if (timerMinutes != null) 'timerMinutes': timerMinutes,
+      if (removeStartingDate != null) 'removeStartingDate': removeStartingDate,
     };
   }
 
@@ -158,6 +164,7 @@ class TaskModel {
     bool clearCompletedDate = false,
     int? stepGoal,
     int? timerMinutes,
+    String? removeStartingDate,
   }) {
     return TaskModel(
       taskId: taskId ?? this.taskId,
@@ -172,6 +179,7 @@ class TaskModel {
           clearCompletedDate ? null : (completedDate ?? this.completedDate),
       stepGoal: stepGoal ?? this.stepGoal,
       timerMinutes: timerMinutes ?? this.timerMinutes,
+      removeStartingDate: removeStartingDate ?? this.removeStartingDate,
     );
   }
 }

@@ -164,6 +164,7 @@ def serialize(item, now=None):
         "status": "Complete" if completed else "Incomplete",
         "createdAt": str(item.get("createdAt", "")),
         "completedAt": item.get("completedAt"),
+        "removeStartingDate": item.get("removeStartingDate"),
     }
 
 
@@ -245,8 +246,14 @@ def list_tasks(event, user):
         if not last or len(items) >= limit:
             break
 
+    today_str = datetime.now(timezone(timedelta(hours=DEFAULT_UTC_OFFSET_HOURS))).date().isoformat()
+    visible_items = [
+        i for i in items
+        if not i.get("removeStartingDate") or str(i["removeStartingDate"]) > today_str
+    ]
+
     return respond(200, {
-        "tasks": [serialize(i, now) for i in items],
+        "tasks": [serialize(i, now) for i in visible_items],
         "nextToken": encode_token(last) if last else None,
     })
 
@@ -254,7 +261,7 @@ def list_tasks(event, user):
 def update_task(event, user):
     body = get_body(event)
     taskid = get_task_id(event, body)
-    editable = {"title", "description", "category", "dueDate", "isCompleted"}
+    editable = {"title", "description", "category", "dueDate", "isCompleted", "removeStartingDate"}
     if not (set(body) & editable):
         raise ApiError(400, f"Provide one or more of: {', '.join(sorted(editable))}")
 
@@ -266,6 +273,12 @@ def update_task(event, user):
         changes["title"] = clean_title(body["title"])
     if "description" in body:
         changes["description"] = clean_description(body["description"])
+    if "removeStartingDate" in body:
+        val = str(body["removeStartingDate"] or "").strip()
+        if val:
+            changes["removeStartingDate"] = val
+        else:
+            removes.append("removeStartingDate")
     category, due = current.get("category"), current.get("dueAt")
     if "category" in body:
         category = changes["category"] = clean_category(body["category"])
