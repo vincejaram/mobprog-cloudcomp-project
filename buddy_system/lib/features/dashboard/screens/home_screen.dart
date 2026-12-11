@@ -116,23 +116,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  //logout confirmation dialog
-  Future<void> handleLogout() async {
-    bool confirmed = await AppDialogs.showConfirmation(
-      context: context,
-      title: 'Logout Confirmation',
-      message: 'Are you sure you want to log out?',
-      confirmLabel: 'Log Out',
-      isDestructive: true,
-    );
-
-    if (confirmed == false || mounted == false) {
-      return;
-    }
-
-    await context.read<AuthProvider>().logout();
-  }
-
   //for opening StreakChatListScreen kahit walang camera o naka-block ang camera permission
   Future<void> openStreakChats() async {
     //para pigilan sabay-sabay na pag-push ng chat list screen
@@ -351,13 +334,6 @@ class _HomeScreenState extends State<HomeScreen> {
               );
             },
             icon: Icon(Icons.settings_rounded),
-          ),
-          IconButton(
-            tooltip: 'Logout',
-            onPressed: () {
-              handleLogout();
-            },
-            icon: Icon(Icons.logout_rounded),
           ),
         ],
       ),
