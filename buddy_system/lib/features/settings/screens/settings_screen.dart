@@ -6,6 +6,7 @@ import '../../../core/widgets/app_branding.dart';
 import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../auth/providers/auth_provider.dart';
+import '../../friends/providers/friends_provider.dart';
 import '../../notifications/providers/notification_provider.dart';
 import '../../profile/screens/profile_screen.dart';
 import '../../reporting/screens/issue_report_screen.dart';
@@ -54,6 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (!confirmed || !mounted) return;
 
+    context.read<FriendsProvider>().clearOnLogout();
     await context.read<NotificationProvider>().clearOnLogout();
     if (!mounted) return;
     await context.read<AuthProvider>().logout();
