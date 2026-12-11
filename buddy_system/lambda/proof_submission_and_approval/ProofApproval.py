@@ -254,10 +254,9 @@ def lambda_handler(event, context):
             ]
         )
 
-        # Advance the buddy pair streak for both sides immediately upon approval
+        # Only advance the task owner's streak/qualification record upon approval
         today_manila = datetime.now(MANILA_TZ).date().isoformat()
         owner_streak = advance_pair_streak(user_id, friend_id, today_manila)
-        advance_pair_streak(friend_id, user_id, today_manila)
 
         task = tasks_table.get_item(Key=task_item_key, ConsistentRead=True).get("Item", {})
         approved_by = task.get("approvedBy", set())
