@@ -117,15 +117,17 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
 
   // Fetch latest message + full StreakData (including qualificationStreak) per accepted buddy
   Future<void> _refreshChatSummaries(String currentUserUuid) async {
+    if (currentUserUuid.isEmpty) return;
+
     final accepted = context
         .read<FriendsProvider>()
         .acceptedFriends
         .where((f) => f.friendUuid.isNotEmpty && f.friendUuid != currentUserUuid)
         .toList();
 
-    for (var friend in accepted) {
+    for (final friend in accepted) {
       try {
-        var msgs = await _chatService.fetchStreakMessages(
+        final msgs = await _chatService.fetchStreakMessages(
           userUuid: currentUserUuid,
           buddyUuid: friend.friendUuid,
           limit: 20,
@@ -145,7 +147,7 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
       } catch (_) {}
 
       try {
-        var streak = await _chatService.fetchStreak(
+        final streak = await _chatService.fetchStreak(
           currentUserUuid,
           buddyUuid: friend.friendUuid,
         );
@@ -158,8 +160,8 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     }
   }
 
-  void openChatRoom(StreakChatRoom room, String currentUserUuid) async {
-    if (_openingBuddyUuid != null) return;
+  Future<void> openChatRoom(StreakChatRoom room, String currentUserUuid) async {
+    if (_openingBuddyUuid != null || currentUserUuid.isEmpty) return;
     setState(() => _openingBuddyUuid = room.buddyUuid);
 
     try {
@@ -187,18 +189,15 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    var currentUserUuid = DummyChatData.currentUserId;
-    var loggedUuid = context.watch<AuthProvider>().currentUser?.uuid;
-    if (loggedUuid != null && loggedUuid.isNotEmpty) {
-      currentUserUuid = loggedUuid;
-    }
+    final currentUserUuid =
+        context.watch<AuthProvider>().currentUser?.uuid ?? '';
 
-    var friendsProvider = context.watch<FriendsProvider>();
+    final friendsProvider = context.watch<FriendsProvider>();
     final isStaleProviderData =
         friendsProvider.loadedForUserUuid != null &&
         friendsProvider.loadedForUserUuid != currentUserUuid;
 
-    var accepted = isStaleProviderData
+    final accepted = (currentUserUuid.isEmpty || isStaleProviderData)
         ? <dynamic>[]
         : friendsProvider.acceptedFriends
               .where(
@@ -206,7 +205,7 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
                     f.friendUuid.isNotEmpty && f.friendUuid != currentUserUuid,
               )
               .toList();
-    bool isLoading =
+    final bool isLoading =
         friendsProvider.isLoadingFriends ||
         _isInitialSyncing ||
         isStaleProviderData;
@@ -219,9 +218,9 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     final todayStr =
         '${todayManila.year.toString().padLeft(4, '0')}-${todayManila.month.toString().padLeft(2, '0')}-${todayManila.day.toString().padLeft(2, '0')}';
 
-    List<StreakChatRoom> chatList = [];
-    for (var friend in accepted) {
-      var pairId = StreakProofService.buildPairChatId(
+    final List<StreakChatRoom> chatList = [];
+    for (final friend in accepted) {
+      final pairId = StreakProofService.buildPairChatId(
         currentUserUuid,
         friend.friendUuid,
       );
@@ -229,16 +228,17 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
       final effectiveStreak = liveStreak?.currentStreak ?? friend.streakCount;
       final verifiedToday = liveStreak?.lastCompletedDate == todayStr;
 
-      StreakChatRoom newRoom = StreakChatRoom(
-        chatId: pairId,
-        buddyUuid: friend.friendUuid,
-        buddyName: friend.friendUsername,
-        buddyHandle: '@${friend.friendUsername}',
-        currentStreak: effectiveStreak,
-        bothVerifiedToday: verifiedToday,
-        messages: [],
+      chatList.add(
+        StreakChatRoom(
+          chatId: pairId,
+          buddyUuid: friend.friendUuid,
+          buddyName: friend.friendUsername,
+          buddyHandle: '@${friend.friendUsername}',
+          currentStreak: effectiveStreak,
+          bothVerifiedToday: verifiedToday,
+          messages: [],
+        ),
       );
-      chatList.add(newRoom);
     }
 
     Widget mainContent;
@@ -249,6 +249,7 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     } else if (chatList.isEmpty) {
       mainContent = RefreshIndicator(
         onRefresh: () async {
+          if (currentUserUuid.isEmpty) return;
           await friendsProvider.loadFriends(currentUserUuid);
           await _refreshChatSummaries(currentUserUuid);
         },
@@ -267,16 +268,17 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     } else {
       mainContent = RefreshIndicator(
         onRefresh: () async {
+          if (currentUserUuid.isEmpty) return;
           await friendsProvider.loadFriends(currentUserUuid);
           await _refreshChatSummaries(currentUserUuid);
         },
         child: ListView.builder(
           itemCount: chatList.length,
           itemBuilder: (context, index) {
-            var room = chatList[index];
+            final room = chatList[index];
             final liveStreak = _liveStreakDataByBuddy[room.buddyUuid];
 
-            var lastMessageText =
+            String lastMessageText =
                 _lastMessageByBuddy[room.buddyUuid] ??
                 'Tap to chat or send today\'s task proof';
             DateTime? lastMessageTime = _lastMessageTimeByBuddy[room.buddyUuid];
@@ -289,7 +291,6 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
               lastMessageTime = room.messages.last.timestamp;
             }
 
-            // Match StreakChatHeader logic identically
             final int effectiveStreak =
                 liveStreak?.currentStreak ?? room.currentStreak;
             final int qualStreak =

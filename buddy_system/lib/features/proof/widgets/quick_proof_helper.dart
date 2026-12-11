@@ -8,34 +8,33 @@ import '../../../core/services/world_time_service.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../friends/providers/friends_provider.dart';
-import '../services/streak_proof_service.dart';
 import '../../tasks/services/tasks_service.dart';
 import '../screens/confirm_proof_screen.dart';
 import '../screens/take_picture_screen.dart';
+import '../services/streak_proof_service.dart';
 
 class QuickProofHelper {
-  // check kung available/allowed yung camera sa device o browser
+  // Check whether the camera is available/permitted on the device or browser
   static Future<bool> _isCameraAvailable() async {
     try {
-      var cameras = await availableCameras();
+      final cameras = await availableCameras();
       return cameras.isNotEmpty;
     } catch (_) {
       return false;
     }
   }
 
-  //kinukuha latest proof status ng current user para sa isang task sa chat nung buddy today
+  // Get the latest proof status of the current user for a specific task in that buddy's chat today
   static ProofStatus _latestProofStatusForBuddyToday(
     List<ChatMessage> msgs,
     String userUuid,
     String taskId,
   ) {
+    if (userUuid.isEmpty) return ProofStatus.none;
     final now = WorldTimeService.currentManilaTime;
     for (int i = msgs.length - 1; i >= 0; i--) {
       final m = msgs[i];
-      final isMine =
-          m.senderId == userUuid ||
-          m.senderId == DummyChatData.currentUserId;
+      final isMine = m.senderId == userUuid;
       final localTs = m.timestamp.toLocal();
       final isToday =
           localTs.year == now.year &&
@@ -66,7 +65,7 @@ class QuickProofHelper {
     String taskId,
   ) async {
     final lockedBuddies = <String>{};
-    if (buddyUuids.isEmpty) return lockedBuddies;
+    if (buddyUuids.isEmpty || userUuid.isEmpty) return lockedBuddies;
 
     final service = StreakProofService();
     for (final buddyUuid in buddyUuids) {
@@ -85,14 +84,16 @@ class QuickProofHelper {
     return lockedBuddies;
   }
 
-  //seeing kung approved o pending na sa lahat ng accepted streakmates yung task for the day
+  // Check whether a task is already approved or pending across all accepted streakmates today
   static Future<Set<String>> _getTasksLockedForAllStreakmates(
     String userUuid,
     List<String> buddyUuids,
     List<UserTask> tasks,
   ) async {
     final lockedForAll = <String>{};
-    if (buddyUuids.isEmpty || tasks.isEmpty) return lockedForAll;
+    if (buddyUuids.isEmpty || tasks.isEmpty || userUuid.isEmpty) {
+      return lockedForAll;
+    }
 
     final service = StreakProofService();
     final messagesByBuddy = <String, List<ChatMessage>>{};
@@ -109,7 +110,7 @@ class QuickProofHelper {
     }
 
     for (final task in tasks) {
-      var everyBuddyLocked = true;
+      bool everyBuddyLocked = true;
       for (final buddyUuid in buddyUuids) {
         final msgs = messagesByBuddy[buddyUuid] ?? [];
         if (!_isTaskLockedForBuddyToday(msgs, userUuid, task.taskId)) {
@@ -125,27 +126,28 @@ class QuickProofHelper {
     return lockedForAll;
   }
 
-  //entry point para sa quick proof button sa home screen (or kahit saan)
-  static void startQuickProofFlow(BuildContext context) async {
-    var userUuid = DummyChatData.currentUserId;
-    var loggedUuid = context.read<AuthProvider>().currentUser?.uuid;
-    if (loggedUuid != null && loggedUuid.isNotEmpty) {
-      userUuid = loggedUuid;
+  // Entry point for the Quick Proof button on the Home Screen
+  static Future<void> startQuickProofFlow(BuildContext context) async {
+    final userUuid = context.read<AuthProvider>().currentUser?.uuid ?? '';
+    if (userUuid.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please log in first to submit proof.')),
+      );
+      return;
     }
 
-    var friendsProvider = context.read<FriendsProvider>();
+    final friendsProvider = context.read<FriendsProvider>();
     if (friendsProvider.acceptedFriends.isEmpty &&
-        friendsProvider.isLoadingFriends == false) {
+        !friendsProvider.isLoadingFriends) {
       await friendsProvider.loadFriends(userUuid);
     }
 
-    if (context.mounted == false) return;
+    if (!context.mounted) return;
 
-    //load real tasks ng user from TasksService para hindi dummy tasks yung nasa Send to All
-    List<UserTask> tasks = [];
+    final List<UserTask> tasks = [];
     try {
-      var apiTasks = await TasksService().getTasks(userUuid: userUuid);
-      for (var t in apiTasks) {
+      final apiTasks = await TasksService().getTasks(userUuid: userUuid);
+      for (final t in apiTasks) {
         if (t.isStepTask) continue;
         tasks.add(
           UserTask(
@@ -157,11 +159,18 @@ class QuickProofHelper {
           ),
         );
       }
-    } catch (_) {
-      tasks = DummyChatData.getDummyUserTasks();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not load daily tasks: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+      return;
     }
 
-    //para malaman kung aling tasks yung approved o pending na sa lahat ng streakmates
     final buddyUuids = friendsProvider.acceptedFriends
         .map((f) => f.friendUuid)
         .where((id) => id.isNotEmpty && id != userUuid)
@@ -172,7 +181,7 @@ class QuickProofHelper {
       tasks,
     );
 
-    if (context.mounted == false) return;
+    if (!context.mounted) return;
     openTaskPicker(
       context,
       userUuid,
@@ -181,7 +190,7 @@ class QuickProofHelper {
     );
   }
 
-  //step 1: pili muna ng daily task
+  // Step 1: Select a daily task
   static void openTaskPicker(
     BuildContext context,
     String userUuid,
@@ -194,16 +203,14 @@ class QuickProofHelper {
       context: rootContext,
       useRootNavigator: true,
       builder: (ctx) {
-        Widget content = Text('No daily tasks set yet. Add tasks first!');
+        Widget content = const Text('No daily tasks set yet. Add tasks first!');
         if (tasks.isNotEmpty) {
           content = ListView.builder(
             shrinkWrap: true,
             itemCount: tasks.length,
             itemBuilder: (itemCtx, index) {
-              var task = tasks[index];
-              final isLockedForAll = lockedForAllTaskIds.contains(
-                task.taskId,
-              );
+              final task = tasks[index];
+              final isLockedForAll = lockedForAllTaskIds.contains(task.taskId);
 
               final timerSuffix =
                   (task.timerMinutes != null && task.timerMinutes! > 0)
@@ -236,7 +243,7 @@ class QuickProofHelper {
         }
 
         return AlertDialog(
-          title: Text('Select Daily Task for Proof'),
+          title: const Text('Select Daily Task for Proof'),
           content: SizedBox(
             width: double.maxFinite,
             child: content,
@@ -244,7 +251,7 @@ class QuickProofHelper {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx, rootNavigator: true).pop(),
-              child: Text('Cancel'),
+              child: const Text('Cancel'),
             ),
           ],
         );
@@ -252,26 +259,25 @@ class QuickProofHelper {
     );
   }
 
-  //step 2: pili ng proof option (naka-disable camera pag blocked sa browser/device)
+  // Step 2: Select proof type (disables camera if blocked on browser/device)
   static Future<void> openProofTypeDialog(
     BuildContext context,
     String userUuid,
     UserTask selectedTask,
   ) async {
-    //pag may preset timer sa log task, auto-approve pag natapos; if waley, need approval ng buddy
     final hasPresetTag =
         selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
 
     final rootContext = Navigator.of(context, rootNavigator: true).context;
-    var canUseCamera = await _isCameraAvailable();
-    if (rootContext.mounted == false) return;
+    final canUseCamera = await _isCameraAvailable();
+    if (!rootContext.mounted) return;
 
     showDialog(
       context: rootContext,
       useRootNavigator: true,
       builder: (ctx) {
         return AlertDialog(
-          title: Text('Choose Proof Type'),
+          title: const Text('Choose Proof Type'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -283,13 +289,13 @@ class QuickProofHelper {
                       : Icons.no_photography_outlined,
                   color: canUseCamera ? Colors.deepOrange : Colors.grey,
                 ),
-                title: Text('Camera Photo'),
+                title: const Text('Camera Photo'),
                 subtitle: Text(
                   canUseCamera
                       ? 'Take a live picture now'
                       : 'Camera blocked or unavailable',
                 ),
-                onTap: canUseCamera == false
+                onTap: !canUseCamera
                     ? null
                     : () {
                         Navigator.of(ctx, rootNavigator: true).pop();
@@ -297,17 +303,17 @@ class QuickProofHelper {
                       },
               ),
               ListTile(
-                leading: Icon(Icons.photo_library, color: Colors.purple),
-                title: Text('Upload from Gallery'),
-                subtitle: Text('Pick an existing photo'),
+                leading: const Icon(Icons.photo_library, color: Colors.purple),
+                title: const Text('Upload from Gallery'),
+                subtitle: const Text('Pick an existing photo'),
                 onTap: () {
                   Navigator.of(ctx, rootNavigator: true).pop();
                   pickFromGallery(rootContext, userUuid, selectedTask);
                 },
               ),
               ListTile(
-                leading: Icon(Icons.timer, color: Colors.green),
-                title: Text('In-App Focus Timer'),
+                leading: const Icon(Icons.timer, color: Colors.green),
+                title: const Text('In-App Focus Timer'),
                 subtitle: Text(
                   hasPresetTag
                       ? 'Locked ${selectedTask.timerMinutes}-min timer (auto-approves when done)'
@@ -325,7 +331,7 @@ class QuickProofHelper {
               onPressed: () {
                 Navigator.of(ctx, rootNavigator: true).pop();
               },
-              child: Text('Cancel'),
+              child: const Text('Cancel'),
             ),
           ],
         );
@@ -362,7 +368,6 @@ class QuickProofHelper {
       return;
     }
 
-    //send lang sa buddies kung saan hindi pa pending o approved yung task today
     final lockedBuddies = await _getLockedBuddyUuidsForTask(
       userUuid,
       allBuddyUuids,
@@ -385,7 +390,6 @@ class QuickProofHelper {
       return;
     }
 
-    //magiging auto-approve lang kapag fixed preset galing sa log task
     final hasPresetTag =
         selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
 
@@ -577,25 +581,24 @@ class QuickProofHelper {
     );
   }
 
-  //gamitin yung existing TakePictureScreen -> ConfirmProofScreen flow
-  static void pickFromCamera(
+  static Future<void> pickFromCamera(
     BuildContext context,
     String userUuid,
     UserTask selectedTask,
   ) async {
     try {
-      var cameras = await availableCameras();
+      final cameras = await availableCameras();
       if (cameras.isEmpty) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('No camera available on this device.')),
+            const SnackBar(content: Text('No camera available on this device.')),
           );
         }
         return;
       }
 
-      if (context.mounted == false) return;
-      var result = await Navigator.of(context, rootNavigator: true)
+      if (!context.mounted) return;
+      final result = await Navigator.of(context, rootNavigator: true)
           .push<dynamic>(
             MaterialPageRoute(
               builder: (context) => TakePictureScreen(camera: cameras.first),
@@ -634,19 +637,18 @@ class QuickProofHelper {
     }
   }
 
-  //pili ng image sa gallery then pasa sa ConfirmProofScreen para ma-compress at ma-edit yung proof text
-  static void pickFromGallery(
+  static Future<void> pickFromGallery(
     BuildContext context,
     String userUuid,
     UserTask selectedTask,
   ) async {
     try {
-      var picker = ImagePicker();
-      var picked = await picker.pickImage(
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
         source: ImageSource.gallery,
         requestFullMetadata: false,
       );
-      if (picked == null || context.mounted == false) return;
+      if (picked == null || !context.mounted) return;
 
       final defaultCaption = 'Here is my proof for ${selectedTask.title}';
       final accepted = context
@@ -672,7 +674,7 @@ class QuickProofHelper {
           )
           .toList();
 
-      var confirmed = await Navigator.of(context, rootNavigator: true)
+      final confirmed = await Navigator.of(context, rootNavigator: true)
           .push<dynamic>(
             MaterialPageRoute(
               builder: (context) => ConfirmProofScreen(
@@ -714,7 +716,7 @@ class QuickProofHelper {
     }
   }
 
-  //step 3: pili kung sinong buddies (or all) padadalhan
+  // Step 3: Select which buddies (or all) to send the proof to
   static Future<void> openMultiBuddyDialog({
     required BuildContext context,
     required String userUuid,
@@ -726,7 +728,7 @@ class QuickProofHelper {
   }) async {
     final rootNavigator = Navigator.of(context, rootNavigator: true);
     final rootContext = rootNavigator.context;
-    var friends = context
+    final friends = context
         .read<FriendsProvider>()
         .acceptedFriends
         .where((f) => f.friendUuid.isNotEmpty && f.friendUuid != userUuid)
@@ -743,8 +745,7 @@ class QuickProofHelper {
         .where((f) => !lockedBuddies.contains(f.friendUuid))
         .toList();
 
-    //list ng selected buddy uuids (excluding locked buddies)
-    List<String> selectedUuids = [];
+    final List<String> selectedUuids = [];
     if (preselectedBuddyUuids != null && preselectedBuddyUuids.isNotEmpty) {
       selectedUuids.addAll(
         preselectedBuddyUuids.where((id) => !lockedBuddies.contains(id)),
@@ -754,7 +755,7 @@ class QuickProofHelper {
         !lockedBuddies.contains(preselectedBuddyUuid)) {
       selectedUuids.add(preselectedBuddyUuid);
     } else {
-      for (var f in unlockedFriends) {
+      for (final f in unlockedFriends) {
         selectedUuids.add(f.friendUuid);
       }
     }
@@ -768,13 +769,11 @@ class QuickProofHelper {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
-            bool allChecked = false;
-            if (unlockedFriends.isNotEmpty &&
-                selectedUuids.length == unlockedFriends.length) {
-              allChecked = true;
-            }
+            final bool allChecked =
+                unlockedFriends.isNotEmpty &&
+                selectedUuids.length == unlockedFriends.length;
 
-            Widget friendsArea = Text(
+            Widget friendsArea = const Text(
               'No accepted friends yet. Add buddies first to send proofs!',
               style: TextStyle(fontSize: 13, color: Colors.grey),
             );
@@ -785,7 +784,7 @@ class QuickProofHelper {
                 children: [
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(
+                    title: const Text(
                       'Select All Eligible Buddies',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
@@ -797,14 +796,14 @@ class QuickProofHelper {
                             setDialogState(() {
                               selectedUuids.clear();
                               if (val == true) {
-                                for (var f in unlockedFriends) {
+                                for (final f in unlockedFriends) {
                                   selectedUuids.add(f.friendUuid);
                                 }
                               }
                             });
                           },
                   ),
-                  Divider(),
+                  const Divider(),
                   ConstrainedBox(
                     constraints: BoxConstraints(
                       maxHeight: (MediaQuery.sizeOf(context).height) * 0.25,
@@ -813,11 +812,11 @@ class QuickProofHelper {
                       shrinkWrap: true,
                       itemCount: friends.length,
                       itemBuilder: (context, index) {
-                        var friend = friends[index];
+                        final friend = friends[index];
                         final isLockedForFriend = lockedBuddies.contains(
                           friend.friendUuid,
                         );
-                        bool isChecked =
+                        final bool isChecked =
                             !isLockedForFriend &&
                             selectedUuids.contains(friend.friendUuid);
 
@@ -859,7 +858,7 @@ class QuickProofHelper {
             }
 
             return AlertDialog(
-              title: Text('Send Proof To...'),
+              title: const Text('Send Proof To...'),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -867,7 +866,7 @@ class QuickProofHelper {
                   children: [
                     Text(
                       'Task: ${selectedTask.title}',
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
                       ),
@@ -886,19 +885,19 @@ class QuickProofHelper {
                       : () {
                           Navigator.of(ctx, rootNavigator: true).pop();
                         },
-                  child: Text('Cancel'),
+                  child: const Text('Cancel'),
                 ),
                 ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.deepOrange,
-                    minimumSize: Size(100, 40),
+                    minimumSize: const Size(100, 40),
                   ),
                   onPressed: isSending
                       ? null
                       : () async {
                           if (selectedUuids.isEmpty) {
                             ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
+                              const SnackBar(
                                 content: Text(
                                   'Pick at least 1 eligible buddy to send your proof!',
                                 ),
@@ -912,22 +911,20 @@ class QuickProofHelper {
                           });
 
                           try {
-                            var service = StreakProofService();
-                            //upload once sa s3 para isang s3Key lang gagamitin sa lahat ng napiling chats
-                            var s3Key = await service.submitProof(
+                            final service = StreakProofService();
+                            final s3Key = await service.submitProof(
                               uuid: userUuid,
                               taskId: selectedTask.taskId,
                               imagePath: imagePath,
                             );
 
-                            //using yung na-edit na proof text kung meron
-                            var proofText =
+                            final proofText =
                                 (customProofText != null &&
                                     customProofText.trim().isNotEmpty)
                                 ? customProofText.trim()
                                 : 'Here is my proof for ${selectedTask.title}';
-                            //loop sa lahat ng napiling buddies para separate approval per chat
-                            for (var buddyId in selectedUuids) {
+
+                            for (final buddyId in selectedUuids) {
                               await service.sendStreakMessage(
                                 senderUuid: userUuid,
                                 buddyUuid: buddyId,
@@ -977,7 +974,7 @@ class QuickProofHelper {
                           }
                         },
                   child: isSending
-                      ? SizedBox(
+                      ? const SizedBox(
                           height: 18,
                           width: 18,
                           child: CircularProgressIndicator(
@@ -985,7 +982,7 @@ class QuickProofHelper {
                             color: Colors.white,
                           ),
                         )
-                      : Text(
+                      : const Text(
                           'Send Proof',
                           style: TextStyle(color: Colors.white),
                         ),
