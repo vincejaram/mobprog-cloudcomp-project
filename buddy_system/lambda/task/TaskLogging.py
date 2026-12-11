@@ -1,4 +1,3 @@
-
 import base64
 import json
 import logging
@@ -24,12 +23,12 @@ CATEGORIES = [
 ]
 
 DEFAULT_UTC_OFFSET_HOURS = int(os.environ.get("DEFAULT_UTC_OFFSET_HOURS", "8"))
-ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "*")  
+ALLOWED_ORIGIN = os.environ.get("ALLOWED_ORIGIN", "*")
 
 table = boto3.resource("dynamodb").Table(TABLE_NAME)
 
-STATUSES = {"completed", "incomplete", "past_due"}  
-MAX_TS = 99_999_999_999  
+STATUSES = {"completed", "incomplete"}
+MAX_TS = 99_999_999_999
 
 
 # ---------- helpers ----------
@@ -150,15 +149,8 @@ def decode_token(token, user):
 
 def serialize(item, now=None):
     """DynamoDB item -> the JSON keys TaskModel.fromJson reads."""
-    now = now or int(time.time())
     due = item.get("dueAt")
     completed = item.get("status") == "completed"
-    if completed:
-        label = "Complete"
-    elif due is not None and int(due) < now:
-        label = "Past Due"
-    else:
-        label = "Incomplete"
     return {
         "taskId": item["taskid"],
         "uuid": item["uuid"],
@@ -169,8 +161,9 @@ def serialize(item, now=None):
         # returned exactly as the app sent it, so the app shows the same time it saved
         "dueDate": item.get("dueDate") or (iso_utc(int(due)) if due is not None else None),
         "isCompleted": completed,
-        "status": label,  # the Complete / Past Due / Incomplete tag
+        "status": "Complete" if completed else "Incomplete",
         "createdAt": str(item.get("createdAt", "")),
+        "completedAt": item.get("completedAt"),
     }
 
 
@@ -210,7 +203,7 @@ def list_tasks(event, user):
     q = event.get("queryStringParameters") or {}
     status = q.get("status")
     if status and status not in STATUSES:
-        raise ApiError(400, "status must be one of: completed, incomplete, past_due")
+        raise ApiError(400, "status must be one of: completed, incomplete")
     category = clean_category(q["category"]) if q.get("category") else None
     order = q.get("order", "asc")
     if order not in ("asc", "desc"):
@@ -223,11 +216,6 @@ def list_tasks(event, user):
     now = int(time.time())
     lo = parse_iso(q["from"], "from")[0] if q.get("from") else 0
     hi = parse_iso(q["to"], "to")[0] if q.get("to") else MAX_TS
-    # past_due / incomplete are decided by dueAt vs now, so they become key-range bounds
-    if status == "past_due":
-        hi = min(hi, now - 1)
-    elif status == "incomplete":
-        lo = max(lo, now)
     if lo > hi:
         return respond(200, {"tasks": [], "nextToken": None})
 
