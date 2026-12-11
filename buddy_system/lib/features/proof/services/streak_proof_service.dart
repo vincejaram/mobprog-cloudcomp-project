@@ -83,8 +83,8 @@ class StreakProofService {
   static const String proofApprovalPath = '/proof_approval';
   static const String autoApprovalPath = '/auto_approval';
   static const String streakCounterPath = '/streak_counter';
-  static const String streakFreezePath = '/streak_freeze';
-  static const String streakRestorePath = '/streak_restore';
+  static const String streakFreezePath = '/streak/freeze';
+  static const String streakRestorePath = '/streak/restore'; 
   static const String getStreakMessagePath = '/streak-chats/messages';
   static const String sendStreakMessagePath = '/streak-chats/messages';
 
