@@ -1,6 +1,6 @@
 import '../core/services/world_time_service.dart';
 
-enum TaskStatusTag { incomplete, complete, pastDue }
+enum TaskStatusTag { incomplete, complete }
 
 class TaskModel {
   final String taskId;
@@ -41,24 +41,16 @@ class TaskModel {
   }
 
   TaskStatusTag get statusTag {
-    if (isCompleted) {
-      return TaskStatusTag.complete;
-    }
-    if (dueDate.isBefore(WorldTimeService.currentManilaTime)) {
-      return TaskStatusTag.pastDue;
-    }
-    return TaskStatusTag.incomplete;
+    return isCompleted ? TaskStatusTag.complete : TaskStatusTag.incomplete;
   }
 
   String get statusLabel {
-    switch (statusTag) {
-      case TaskStatusTag.complete:
-        return 'Complete';
-      case TaskStatusTag.pastDue:
-        return 'Past Due';
-      case TaskStatusTag.incomplete:
-        return 'Incomplete';
-    }
+    return isCompleted ? 'Complete' : 'Incomplete';
+  }
+
+  static DateTime get todayManilaDeadline {
+    final now = WorldTimeService.currentManilaTime;
+    return DateTime(now.year, now.month, now.day, 23, 59, 59);
   }
 
   static int? extractStepGoal(Map<String, dynamic> json) {
@@ -117,10 +109,6 @@ class TaskModel {
       parsedCompleted = rawCompleted.toString().toLowerCase() == 'true';
     }
 
-    final parsedDue =
-        DateTime.tryParse(json['dueDate']?.toString() ?? '') ??
-        WorldTimeService.currentManilaTime.add(const Duration(hours: 6));
-
     final parsedCompletedDate = extractManilaDateKey(
       json['completedDate'] ?? json['completedAt'] ?? json['updatedAt'],
     );
@@ -131,7 +119,7 @@ class TaskModel {
       title: json['title']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       category: json['category']?.toString() ?? 'Others',
-      dueDate: parsedDue,
+      dueDate: todayManilaDeadline,
       isCompleted: parsedCompleted,
       createdAt: json['createdAt']?.toString() ?? '',
       completedDate: parsedCompletedDate,

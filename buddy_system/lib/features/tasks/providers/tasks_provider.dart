@@ -52,8 +52,6 @@ class TasksProvider extends ChangeNotifier {
       _tasks.where((t) => t.statusTag == TaskStatusTag.complete).length;
   int get incompleteCount =>
       _tasks.where((t) => t.statusTag == TaskStatusTag.incomplete).length;
-  int get pastDueCount =>
-      _tasks.where((t) => t.statusTag == TaskStatusTag.pastDue).length;
 
   double get completionRate =>
       totalCount == 0 ? 0.0 : completeCount / totalCount;

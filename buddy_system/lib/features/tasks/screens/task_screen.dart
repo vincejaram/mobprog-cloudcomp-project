@@ -83,8 +83,6 @@ class _TaskViewState extends State<_TaskView> {
     switch (tag) {
       case TaskStatusTag.complete:
         return AppColors.success;
-      case TaskStatusTag.pastDue:
-        return AppColors.error;
       case TaskStatusTag.incomplete:
         return AppColors.warning;
     }

@@ -202,7 +202,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   //poll sa aws every 4 seconds para regular update for bagong chat or proof ni buddy
   void startChatAutoRefresh() {
-    _chatRefreshTimer = Timer.periodic(Duration(seconds: 4), (timer) {
+    _chatRefreshTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
       refreshChatSilently();
     });
   }
@@ -331,14 +331,14 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       if (_scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
-          duration: Duration(milliseconds: 250),
+          duration: const Duration(milliseconds: 250),
           curve: Curves.easeOut,
         );
       }
     });
   }
 
-  //send normal text message thensave sa aws
+  //send normal text message then save sa aws
   Future<void> sendText(String text) async {
     var trimmed = text.trim();
     if (trimmed.isEmpty) {
@@ -431,11 +431,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     return options;
   }
 
-  //open camera para mag-pic ng proof tas upload sa s3 at chat (may option din mag-send sa all/other buddies)
+  //open camera para mag-pic ng proof tas forward sa ConfirmProofScreen -> upload sa s3 at chat
   void takeProofPicture(UserTask selectedTask) async {
     if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
-    // kunin available camera kung null pinasa from chat list
     CameraDescription? activeCamera = widget.camera;
     if (activeCamera == null) {
       try {
@@ -459,12 +458,18 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       return;
     }
 
+    var options = await buildBuddyOptions(selectedTask.taskId);
     if (mounted == false) return;
     final CameraDescription cameraToUse = activeCamera;
 
     var result = await Navigator.of(context).push<dynamic>(
       MaterialPageRoute(
-        builder: (context) => TakePictureScreen(camera: cameraToUse),
+        builder: (context) => TakePictureScreen(
+          camera: cameraToUse,
+          buddyOptions: options,
+          currentBuddyUuid: widget.chatRoom.buddyUuid,
+          initialCaption: 'Here is my proof for ${selectedTask.title}',
+        ),
       ),
     );
 
@@ -477,32 +482,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         customProofText: result.caption,
       );
     } else if (result is String) {
-      //pass to ConfirmProofScreen with buddyOptions para may send to all / multi-buddy option
-      var options = await buildBuddyOptions(selectedTask.taskId);
-      if (mounted == false) return;
-
-      var confirmed = await Navigator.of(context).push<dynamic>(
-        MaterialPageRoute(
-          builder: (context) => ConfirmProofScreen(
-            imagePath: result,
-            buddyOptions: options,
-            currentBuddyUuid: widget.chatRoom.buddyUuid,
-            initialCaption: 'Here is my proof for ${selectedTask.title}',
-          ),
-        ),
-      );
-
-      if (confirmed == null || mounted == false) return;
-      if (confirmed is ConfirmProofResult) {
-        await uploadAndSendImageProof(
-          selectedTask,
-          confirmed.imagePath,
-          targetBuddyUuids: confirmed.selectedBuddyUuids,
-          customProofText: confirmed.caption,
-        );
-      } else if (confirmed is String) {
-        await uploadAndSendImageProof(selectedTask, confirmed);
-      }
+      await uploadAndSendImageProof(selectedTask, result);
     }
   }
 
@@ -578,7 +558,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     );
 
     setState(() {
-      selectedTask.isCompletedToday = true;
       widget.chatRoom.messages.add(proofMsg);
     });
     scrollToBottom();
@@ -710,9 +689,11 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     );
 
     if (completed == true && mounted) {
-      setState(() {
-        selectedTask.isCompletedToday = true;
-      });
+      if (hasPresetTag) {
+        setState(() {
+          selectedTask.isCompletedToday = true;
+        });
+      }
       refreshChatSilently();
     }
   }
@@ -860,12 +841,66 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           taskId: msg.taskId!,
           approverFriendUuid: currentUserUuid,
         );
+
+        // Check if ALL accepted buddies of the task owner have approved this task today;
+        // if not all have approved yet, keep isCompleted = false on the Task Screen
+        try {
+          final ownerTasks = await TasksService().getTasks(
+            userUuid: msg.senderId,
+          );
+          final matchingTask = ownerTasks.firstWhere(
+            (t) => t.taskId == msg.taskId,
+          );
+          final friendsProvider = context.read<FriendsProvider>();
+          final otherBuddies = friendsProvider.acceptedFriends
+              .where(
+                (f) =>
+                    f.friendUuid.isNotEmpty &&
+                    f.friendUuid != msg.senderId &&
+                    f.friendUuid != currentUserUuid,
+              )
+              .toList();
+
+          bool allApproved = true;
+          for (final b in otherBuddies) {
+            final bMsgs = await streakProofService.fetchStreakMessages(
+              userUuid: msg.senderId,
+              buddyUuid: b.friendUuid,
+              limit: 25,
+            );
+            final now = WorldTimeService.currentManilaTime;
+            final approvedByThisBuddy = bMsgs.any((m) {
+              final ts = m.timestamp.toLocal();
+              final sameDay =
+                  ts.year == now.year &&
+                  ts.month == now.month &&
+                  ts.day == now.day;
+              return m.senderId == msg.senderId &&
+                  sameDay &&
+                  m.taskId == msg.taskId &&
+                  m.proofStatus == ProofStatus.approved;
+            });
+            if (!approvedByThisBuddy) {
+              allApproved = false;
+              break;
+            }
+          }
+
+          if (!allApproved && matchingTask.isCompleted) {
+            await TasksService().updateTaskStatus(
+              task: matchingTask,
+              isCompleted: false,
+            );
+          }
+        } catch (_) {
+          // Ignore if cross-user task check is restricted
+        }
       }
 
       int latestStreak = widget.chatRoom.currentStreak;
       if (currentUserUuid != DummyChatData.currentUserId &&
           isDummyMessage == false) {
-        final senderStreak = await streakProofService.recordCompletion(
+        await streakProofService.recordCompletion(
           uuid: msg.senderId,
           buddyUuid: currentUserUuid,
         );
@@ -901,20 +936,12 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         );
       }
 
-      // if (mounted == false) return;
-      // var streakMsg =
-      //     'Proof approved! ($latestStreak/3 days toward starting your streak)';
-      // if (latestStreak >= 3) {
-      //   streakMsg = 'Proof approved! Streak is now $latestStreak days!';
-      // }
-
       if (mounted == false) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Approved ${widget.chatRoom.buddyName}\'s proof!'),
         ),
       );
-
     } catch (e) {
       if (mounted == false) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1083,7 +1110,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     );
 
     if (_isLoadingMessages == true) {
-      chatBodyContent = Center(
+      chatBodyContent = const Center(
         child: CircularProgressIndicator(),
       );
     }
