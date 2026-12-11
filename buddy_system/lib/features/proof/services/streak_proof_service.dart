@@ -34,6 +34,15 @@ class StreakData {
     this.brokenLastCompletedDate,
   });
 
+  // 3 days to activate streak
+
+  // bool get isStreakUnlocked {
+  //   if (currentStreak >= 3) {
+  //     return true;
+  //   }
+  //   return false;
+  // }
+
   bool get isStreakUnlocked => currentStreak > 0 || streakStatus == 'active';
 
   // Enabled whenever freezeBalance > 0 so you can test Freeze freely
@@ -124,17 +133,22 @@ class StreakProofService {
         var msgType = item['messageType']?.toString() ?? 'text';
         var itemTaskId = item['taskId']?.toString();
 
-        // pag may follow-up approval or rejection message sa chat, i-update din yung latest pending bubble ng task na yun
+        // pag may follow-up approval or rejection message sa chat, i-update din yung pending bubbles ng task na yun
         if (msgType == 'proof_approved' || msgType == 'proof_rejected') {
           ProofStatus newStatus = ProofStatus.approved;
           if (msgType == 'proof_rejected') {
             newStatus = ProofStatus.rejected;
           }
-          for (int i = parsedMessages.length - 1; i >= 0; i--) {
-            if (parsedMessages[i].proofStatus == ProofStatus.pending) {
-              if (itemTaskId == null ||
-                  itemTaskId.isEmpty ||
+          if (itemTaskId != null && itemTaskId.isNotEmpty) {
+            for (int i = parsedMessages.length - 1; i >= 0; i--) {
+              if (parsedMessages[i].proofStatus == ProofStatus.pending &&
                   parsedMessages[i].taskId == itemTaskId) {
+                parsedMessages[i].proofStatus = newStatus;
+              }
+            }
+          } else {
+            for (int i = parsedMessages.length - 1; i >= 0; i--) {
+              if (parsedMessages[i].proofStatus == ProofStatus.pending) {
                 parsedMessages[i].proofStatus = newStatus;
                 break;
               }
@@ -153,7 +167,9 @@ class StreakProofService {
         }
 
         var parsedTime = DateTime.tryParse(item['createdAt']?.toString() ?? '');
-        parsedTime ??= DateTime.now();
+        if (parsedTime == null) {
+          parsedTime = DateTime.now();
+        }
 
         ChatMessage msg = ChatMessage(
           id: item['messageId']?.toString() ?? DateTime.now().toString(),
@@ -231,7 +247,9 @@ class StreakProofService {
       }
 
       var savedTime = DateTime.tryParse(saved['createdAt']?.toString() ?? '');
-      savedTime ??= DateTime.now();
+      if (savedTime == null) {
+        savedTime = DateTime.now();
+      }
 
       return ChatMessage(
         id: saved['messageId']?.toString() ?? DateTime.now().toString(),
