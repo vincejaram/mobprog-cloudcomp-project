@@ -95,6 +95,7 @@ def apply_freeze(uuid, friend_uuid=None):
         })
 
     freeze_history.append(missed_date_str)
+    now_iso = datetime.now(TIMEZONE).isoformat()
 
     updated_item = {
         **item,
@@ -106,7 +107,7 @@ def apply_freeze(uuid, friend_uuid=None):
         "freezeHistory": freeze_history,
         "streakStatus": "active",
         "lastFreezeDate": missed_date_str,
-        "updatedAt": datetime.now(TIMEZONE).isoformat(),
+        "updatedAt": now_iso,
     }
     if friend_uuid:
         updated_item["friendUuid"] = friend_uuid
@@ -125,6 +126,29 @@ def apply_freeze(uuid, friend_uuid=None):
                 & balance_condition
             ),
         )
+
+        # Sync the mirrored buddy record so both sides bridge the missed date
+        if friend_uuid and str(friend_uuid).strip():
+            buddy_uuid_clean = str(friend_uuid).strip()
+            buddy_key = streak_key(buddy_uuid_clean, uuid)
+            buddy_res = table.get_item(Key={"uuid": buddy_key})
+            buddy_item = buddy_res.get("Item")
+            if (
+                buddy_item
+                and buddy_item.get("lastCompletedDate")
+                == expected_last_completed.isoformat()
+            ):
+                buddy_updated = {
+                    **buddy_item,
+                    "uuid": buddy_key,
+                    "ownerUuid": buddy_uuid_clean,
+                    "friendUuid": uuid,
+                    "currentStreak": current_streak,
+                    "lastCompletedDate": missed_date_str,
+                    "streakStatus": "active",
+                    "updatedAt": now_iso,
+                }
+                table.put_item(Item=buddy_updated)
 
     except ClientError as error:
         if error.response["Error"]["Code"] == "ConditionalCheckFailedException":

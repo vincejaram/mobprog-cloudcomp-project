@@ -1,18 +1,24 @@
 import json
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import boto3
+from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 TASKS_TABLE_NAME = "BuddySystem_Tasks"
 FRIENDS_TABLE_NAME = "buddy_system_friends"
 APPROVALS_TABLE_NAME = "BuddySystem_StreakTaskApprovals"
+STREAKS_TABLE_NAME = "BuddySystem_Streaks"
+MANILA_TZ = ZoneInfo("Asia/Manila")
 
 dynamodb = boto3.resource("dynamodb")
 client = boto3.client("dynamodb")
 
+tasks_table = dynamodb.Table(TASKS_TABLE_NAME)
 friends_table = dynamodb.Table(FRIENDS_TABLE_NAME)
+streaks_table = dynamodb.Table(STREAKS_TABLE_NAME)
 
 
 def response(status_code, body):
@@ -31,6 +37,98 @@ def response(status_code, body):
 def build_pair_chat_id(user_a, user_b):
     ordered = sorted([user_a, user_b])
     return f"{ordered[0]}_{ordered[1]}"
+
+
+def get_friend_ids(user_id):
+    friend_ids = set()
+    query_args = {"KeyConditionExpression": Key("userUuid").eq(user_id)}
+    while True:
+        result = friends_table.query(**query_args)
+        for row in result["Items"]:
+            friend_ids.add(row["friendUuid"])
+        if "LastEvaluatedKey" not in result:
+            break
+        query_args["ExclusiveStartKey"] = result["LastEvaluatedKey"]
+    return friend_ids
+
+
+def advance_pair_streak(owner_uuid, buddy_uuid, completed_date_str):
+    key = f"{owner_uuid}#{buddy_uuid}"
+    item = streaks_table.get_item(Key={"uuid": key}).get("Item") or {
+        "uuid": key,
+        "ownerUuid": owner_uuid,
+        "friendUuid": buddy_uuid,
+        "currentStreak": 0,
+        "longestStreak": 0,
+        "lastCompletedDate": None,
+        "freezeBalance": 1,
+        "restoreBalance": 1,
+        "streakStatus": "inactive",
+        "qualificationStreak": 0,
+        "completionHistory": [],
+        "freezeHistory": [],
+        "restoreHistory": [],
+        "rewardMilestones": [],
+    }
+
+    last_completed = item.get("lastCompletedDate")
+    if last_completed == completed_date_str:
+        return int(item.get("currentStreak", 0))
+
+    today = date.fromisoformat(completed_date_str)
+    current_streak = int(item.get("currentStreak", 0))
+    longest_streak = int(item.get("longestStreak", 0))
+    qualification_streak = int(item.get("qualificationStreak", 0))
+
+    if last_completed:
+        prev_date = date.fromisoformat(last_completed)
+        if today < prev_date:
+            return current_streak
+
+        if today == prev_date + timedelta(days=1):
+            if current_streak > 0:
+                current_streak += 1
+                longest_streak = max(longest_streak, current_streak)
+                item["streakStatus"] = "active"
+            else:
+                qualification_streak += 1
+                if qualification_streak >= 3:
+                    current_streak = 1
+                    longest_streak = max(longest_streak, 1)
+                    qualification_streak = 3
+                    item["streakStatus"] = "active"
+                else:
+                    current_streak = 0
+                    item["streakStatus"] = "inactive"
+        else:
+            if current_streak > 0:
+                item["brokenStreak"] = current_streak
+                item["brokenLastCompletedDate"] = last_completed
+                item["brokenDate"] = (prev_date + timedelta(days=1)).isoformat()
+            current_streak = 0
+            qualification_streak = 1
+            item["streakStatus"] = "inactive"
+    else:
+        current_streak = 0
+        qualification_streak = 1
+        item["streakStatus"] = "inactive"
+
+    history = list(item.get("completionHistory", []))
+    if completed_date_str not in history:
+        history.append(completed_date_str)
+
+    item["uuid"] = key
+    item["ownerUuid"] = owner_uuid
+    item["friendUuid"] = buddy_uuid
+    item["currentStreak"] = current_streak
+    item["longestStreak"] = longest_streak
+    item["qualificationStreak"] = qualification_streak
+    item["lastCompletedDate"] = completed_date_str
+    item["completionHistory"] = history
+    item["updatedAt"] = datetime.now(MANILA_TZ).isoformat()
+
+    streaks_table.put_item(Item=item)
+    return current_streak
 
 
 def lambda_handler(event, context):
@@ -83,20 +181,26 @@ def lambda_handler(event, context):
                 "message": "A user cannot approve their own task."
             })
 
-        friend = friends_table.get_item(
-            Key={
-                "userUuid": user_id,
-                "friendUuid": friend_id,
-            }
-        )
+        friend_ids = get_friend_ids(user_id)
 
-        if "Item" not in friend:
+        if friend_id not in friend_ids:
             return response(403, {
                 "message": "The approving user is not a friend of the task owner."
             })
 
+        task_item_key = {"uuid": user_id, "taskid": task_id}
+        task = tasks_table.get_item(Key=task_item_key, ConsistentRead=True).get("Item")
+        proof_key = task.get("proofImageKey") if task else None
+
+        if not proof_key:
+            return response(409, {
+                "message": (
+                    "Approval could not be completed. The task may have "
+                    "expired, lack proof, or already be approved in this chat."
+                ),
+            })
+
         now = int(time.time())
-        grace_cutoff = now - 86400
         approved_at = datetime.now(timezone.utc).isoformat()
         task_key = f"{user_id}#{task_id}"
 
@@ -110,22 +214,16 @@ def lambda_handler(event, context):
                             "taskid": {"S": task_id},
                         },
                         "UpdateExpression": (
-                            "SET #approval = :approved, "
-                            "#st = :completed, "
-                            "updatedAt = :now"
+                            "ADD approvedBy :approver "
+                            "SET updatedAt = :now"
                         ),
                         "ConditionExpression": (
                             "attribute_exists(taskid) "
-                            "AND (attribute_not_exists(dueAt) OR dueAt > :cutoff)"
+                            "AND proofImageKey = :proofKey"
                         ),
-                        "ExpressionAttributeNames": {
-                            "#approval": "approvalStatus",
-                            "#st": "status",
-                        },
                         "ExpressionAttributeValues": {
-                            ":approved": {"S": "approved"},
-                            ":completed": {"S": "completed"},
-                            ":cutoff": {"N": str(grace_cutoff)},
+                            ":approver": {"SS": [friend_id]},
+                            ":proofKey": {"S": proof_key},
                             ":now": {"N": str(now)},
                         },
                     }
@@ -141,21 +239,65 @@ def lambda_handler(event, context):
                             "approverUuid": {"S": friend_id},
                             "approvalStatus": {"S": "approved"},
                             "approvedAt": {"S": approved_at},
+                            "proofImageKey": {"S": proof_key},
                         },
                         "ConditionExpression": (
                             "attribute_not_exists(chatId) "
-                            "AND attribute_not_exists(taskKey)"
+                            "OR attribute_not_exists(proofImageKey) "
+                            "OR proofImageKey <> :proofKey"
                         ),
+                        "ExpressionAttributeValues": {
+                            ":proofKey": {"S": proof_key},
+                        },
                     }
                 },
             ]
         )
 
+        # Advance the buddy pair streak for both sides immediately upon approval
+        today_manila = datetime.now(MANILA_TZ).date().isoformat()
+        owner_streak = advance_pair_streak(user_id, friend_id, today_manila)
+        advance_pair_streak(friend_id, user_id, today_manila)
+
+        task = tasks_table.get_item(Key=task_item_key, ConsistentRead=True).get("Item", {})
+        approved_by = task.get("approvedBy", set())
+        approved_count = len(friend_ids & approved_by)
+        needed_approvals = len(friend_ids)
+        task_completed = approved_count >= needed_approvals
+
+        if task_completed:
+            tasks_table.update_item(
+                Key=task_item_key,
+                UpdateExpression=(
+                    "SET #approval = :approved, "
+                    "#st = :completed, "
+                    "updatedAt = :now"
+                ),
+                ConditionExpression="attribute_exists(taskid)",
+                ExpressionAttributeNames={
+                    "#approval": "approvalStatus",
+                    "#st": "status",
+                },
+                ExpressionAttributeValues={
+                    ":approved": "approved",
+                    ":completed": "completed",
+                    ":now": now,
+                },
+            )
+
         return response(200, {
-            "message": "Task approved successfully for this Streakmate chat.",
+            "message": (
+                "Task approved by all friends and marked completed."
+                if task_completed
+                else "Approval recorded for this Streakmate chat."
+            ),
             "chatId": chat_id,
             "taskKey": task_key,
             "approvalStatus": "approved",
+            "approvedCount": approved_count,
+            "totalFriends": needed_approvals,
+            "taskCompleted": task_completed,
+            "currentStreak": owner_streak,
         })
 
     except ClientError as error:
@@ -166,8 +308,8 @@ def lambda_handler(event, context):
             print("TransactionCanceledException reasons:", json.dumps(reasons, default=str))
             return response(409, {
                 "message": (
-                    "Approval could not be completed. The task may have "
-                    "expired, lack proof, or already be approved in this chat."
+                    "Approval could not be completed. The task may "
+                    "lack proof or already be approved in this chat."
                 ),
                 "reasons": reasons,
             })
