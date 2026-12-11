@@ -837,7 +837,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           approverFriendUuid: myUuid,
         );
 
-        // task incomplete  pa rin if hindi lahat ng buddies approved na
+        //incomplete lang if another buddy was di pa talaga approved sa lahat
         try {
           final ownerTasks = await TasksService().getTasks(
             userUuid: msg.senderId,
@@ -846,6 +846,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
             (t) => t.taskId == msg.taskId,
           );
           final friendsProvider = context.read<FriendsProvider>();
+          if (friendsProvider.acceptedFriends.isEmpty) {
+            await friendsProvider.loadFriends(myUuid);
+          }
           final otherBuddies = friendsProvider.acceptedFriends
               .where(
                 (f) =>
@@ -855,14 +858,30 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
               )
               .toList();
 
-          bool allApproved = true;
+          bool allSentBuddiesApproved = true;
+          final now = WorldTimeService.currentManilaTime;
+
           for (final b in otherBuddies) {
             final bMsgs = await streakProofService.fetchStreakMessages(
               userUuid: msg.senderId,
               buddyUuid: b.friendUuid,
               limit: 25,
             );
-            final now = WorldTimeService.currentManilaTime;
+
+            final wasSentToThisBuddy = bMsgs.any((m) {
+              final ts = m.timestamp.toLocal();
+              final sameDay =
+                  ts.year == now.year &&
+                  ts.month == now.month &&
+                  ts.day == now.day;
+              return m.senderId == msg.senderId &&
+                  sameDay &&
+                  m.taskId == msg.taskId &&
+                  m.proofStatus != ProofStatus.none;
+            });
+
+            if (!wasSentToThisBuddy) continue;
+
             final approvedByThisBuddy = bMsgs.any((m) {
               final ts = m.timestamp.toLocal();
               final sameDay =
@@ -874,13 +893,14 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
                   m.taskId == msg.taskId &&
                   m.proofStatus == ProofStatus.approved;
             });
+
             if (!approvedByThisBuddy) {
-              allApproved = false;
+              allSentBuddiesApproved = false;
               break;
             }
           }
 
-          if (!allApproved && matchingTask.isCompleted) {
+          if (!allSentBuddiesApproved && matchingTask.isCompleted) {
             await TasksService().updateTaskStatus(
               task: matchingTask,
               isCompleted: false,
