@@ -54,15 +54,20 @@ class TasksService {
     }
     for (final task in remoteTasks) {
       final existingLocal = mergedById[task.taskId];
-      // preserve local completedDate if server doesn't return one yet
+      final preservedRemoveDate =
+          task.removeStartingDate ?? existingLocal?.removeStartingDate;
+
       if (task.isCompleted &&
           task.completedDate == null &&
           existingLocal?.completedDate != null) {
         mergedById[task.taskId] = task.copyWith(
           completedDate: existingLocal!.completedDate,
+          removeStartingDate: preservedRemoveDate,
         );
       } else {
-        mergedById[task.taskId] = task;
+        mergedById[task.taskId] = task.copyWith(
+          removeStartingDate: preservedRemoveDate,
+        );
       }
     }
 
@@ -86,21 +91,18 @@ class TasksService {
     return activeTasks.map((task) {
       if (!task.isCompleted) return task;
 
-      final doneDay = task.completedDate ??
-          TaskModel.extractManilaDateKey(task.createdAt);
+      // If server returned isCompleted == true without a completedDate yet, treat it as completed today
+      if (task.completedDate == null || task.completedDate!.isEmpty) {
+        return task.copyWith(completedDate: todayKey);
+      }
 
-      if (doneDay != null && doneDay != todayKey) {
+      if (task.completedDate != todayKey) {
         final resetTask = task.copyWith(
           isCompleted: false,
           clearCompletedDate: true,
         );
         unawaited(updateTaskStatus(task: resetTask, isCompleted: false));
         return resetTask;
-      }
-
-      // stamp today's date if completed today without a date yet
-      if (task.completedDate == null) {
-        return task.copyWith(completedDate: todayKey);
       }
 
       return task;

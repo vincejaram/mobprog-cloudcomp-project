@@ -836,57 +836,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           taskId: msg.taskId!,
           approverFriendUuid: myUuid,
         );
-
-        // task incomplete  pa rin if hindi lahat ng buddies approved na
-        try {
-          final ownerTasks = await TasksService().getTasks(
-            userUuid: msg.senderId,
-          );
-          final matchingTask = ownerTasks.firstWhere(
-            (t) => t.taskId == msg.taskId,
-          );
-          final friendsProvider = context.read<FriendsProvider>();
-          final otherBuddies = friendsProvider.acceptedFriends
-              .where(
-                (f) =>
-                    f.friendUuid.isNotEmpty &&
-                    f.friendUuid != msg.senderId &&
-                    f.friendUuid != myUuid,
-              )
-              .toList();
-
-          bool allApproved = true;
-          for (final b in otherBuddies) {
-            final bMsgs = await streakProofService.fetchStreakMessages(
-              userUuid: msg.senderId,
-              buddyUuid: b.friendUuid,
-              limit: 25,
-            );
-            final now = WorldTimeService.currentManilaTime;
-            final approvedByThisBuddy = bMsgs.any((m) {
-              final ts = m.timestamp.toLocal();
-              final sameDay =
-                  ts.year == now.year &&
-                  ts.month == now.month &&
-                  ts.day == now.day;
-              return m.senderId == msg.senderId &&
-                  sameDay &&
-                  m.taskId == msg.taskId &&
-                  m.proofStatus == ProofStatus.approved;
-            });
-            if (!approvedByThisBuddy) {
-              allApproved = false;
-              break;
-            }
-          }
-
-          if (!allApproved && matchingTask.isCompleted) {
-            await TasksService().updateTaskStatus(
-              task: matchingTask,
-              isCompleted: false,
-            );
-          }
-        } catch (_) {}
       }
 
       // check if BOTH task owner tsaka buddy complete na sa lahat
