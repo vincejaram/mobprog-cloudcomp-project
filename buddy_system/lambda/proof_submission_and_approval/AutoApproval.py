@@ -50,6 +50,8 @@ def lambda_handler(event, context):
                 "attribute_exists(taskid) AND dueAt > :now"
             ),
             ExpressionAttributeValues={
+                ":approved": "approved",
+                ":completed": "completed",
                 ":now": int(time.time()),
             },
         )
