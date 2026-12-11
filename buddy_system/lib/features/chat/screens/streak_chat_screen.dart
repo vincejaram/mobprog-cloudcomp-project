@@ -655,6 +655,21 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         setState(() {
           selectedTask.isCompletedToday = true;
         });
+
+        // if auto-approved, check kung tapos na both users lahat ng tasks 
+        try {
+          final myTasks = await TasksService().getTasks(userUuid: myUuid);
+          final buddyTasks = await TasksService().getTasks(
+            userUuid: widget.chatRoom.buddyUuid,
+          );
+          if (_areAllTodayTasksCompleted(myTasks) &&
+              _areAllTodayTasksCompleted(buddyTasks)) {
+            await streakProofService.recordCompletion(
+              uuid: myUuid,
+              buddyUuid: widget.chatRoom.buddyUuid,
+            );
+          }
+        } catch (_) {}
       }
       await refreshChatSilently();
     }
@@ -757,14 +772,29 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     );
   }
 
+  bool _areAllTodayTasksCompleted(List<dynamic> tasks) {
+    final now = WorldTimeService.currentManilaTime;
+    final todayTasks = tasks.where((t) {
+      if (t.isStepTask) return false;
+      final due = t.dueDate?.toLocal();
+      if (due == null) return true;
+      return due.year == now.year &&
+          due.month == now.month &&
+          due.day == now.day;
+    }).toList();
+
+    return todayTasks.isNotEmpty && todayTasks.every((t) => t.isCompleted);
+  }
+
   Future<void> handleApproval(ChatMessage msg, bool isApproved) async {
     final myUuid = currentUserUuid;
     if (myUuid.isEmpty) return;
 
-    // Prevent duplicate requests from rapid double-taps on Approve/Reject
     final lockKey = '${msg.id}_${msg.taskId ?? ''}';
     if (_processingApprovalIds.contains(lockKey)) return;
     _processingApprovalIds.add(lockKey);
+
+    final previousStatus = msg.proofStatus;
 
     try {
       if (!isApproved) {
@@ -788,7 +818,15 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       }
 
       setState(() {
-        msg.proofStatus = ProofStatus.approved;
+        for (final m in widget.chatRoom.messages) {
+          if (m.id == msg.id ||
+              (msg.taskId != null &&
+                  msg.taskId!.isNotEmpty &&
+                  m.taskId == msg.taskId &&
+                  m.proofStatus == ProofStatus.pending)) {
+            m.proofStatus = ProofStatus.approved;
+          }
+        }
         widget.chatRoom.bothVerifiedToday = true;
       });
 
@@ -799,7 +837,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           approverFriendUuid: myUuid,
         );
 
-        // Keep task incomplete if the task owner has other buddies who haven't approved yet
+        // task incomplete  pa rin if hindi lahat ng buddies approved na
         try {
           final ownerTasks = await TasksService().getTasks(
             userUuid: msg.senderId,
@@ -851,10 +889,26 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         } catch (_) {}
       }
 
-      final senderStreak = await streakProofService.recordCompletion(
-        uuid: msg.senderId,
-        buddyUuid: myUuid,
+      // check if BOTH task owner tsaka buddy complete na sa lahat
+      final latestOwnerTasks = await TasksService().getTasks(
+        userUuid: msg.senderId,
       );
+      final latestMyTasks = await TasksService().getTasks(
+        userUuid: myUuid,
+      );
+
+      final ownerAllDone = _areAllTodayTasksCompleted(latestOwnerTasks);
+      final buddyAllDone = _areAllTodayTasksCompleted(latestMyTasks);
+
+      int snapshotStreak = widget.chatRoom.currentStreak;
+
+      if (ownerAllDone && buddyAllDone) {
+        final senderStreak = await streakProofService.recordCompletion(
+          uuid: msg.senderId,
+          buddyUuid: myUuid,
+        );
+        snapshotStreak = senderStreak.currentStreak;
+      }
 
       final myStreak = await streakProofService.fetchStreak(
         myUuid,
@@ -867,29 +921,33 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         widget.chatRoom.currentStreak = myStreak.currentStreak;
       });
 
-      // Single confirmation message in chat (duplicate sendStreakMessage removed)
       await streakProofService.sendStreakMessage(
         senderUuid: myUuid,
         buddyUuid: widget.chatRoom.buddyUuid,
         messageText: 'Approved ${widget.chatRoom.buddyName}\'s proof!',
         messageType: 'proof_approved',
-        streakSnapshot: senderStreak.currentStreak,
+        streakSnapshot: snapshotStreak,
         taskId: msg.taskId,
       );
 
       await refreshChatSilently();
 
       if (!mounted) return;
+      final feedbackText = (ownerAllDone && buddyAllDone)
+          ? 'Approved ${widget.chatRoom.buddyName}\'s proof! Both completed all tasks — streak updated!'
+          : 'Approved ${widget.chatRoom.buddyName}\'s proof! Waiting for both task lists to finish for streak.';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Approved ${widget.chatRoom.buddyName}\'s proof!'),
-        ),
+        SnackBar(content: Text(feedbackText)),
       );
     } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      if (mounted) {
+        setState(() {
+          msg.proofStatus = previousStatus;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
     } finally {
       _processingApprovalIds.remove(lockKey);
     }

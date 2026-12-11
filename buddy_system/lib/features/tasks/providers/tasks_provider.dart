@@ -174,4 +174,33 @@ class TasksProvider extends ChangeNotifier {
     }
     return result;
   }
+
+  Future<TaskActionResult> scheduleTaskRemovalForTomorrow({
+    required String userUuid,
+    required String taskId,
+  }) async {
+    final tomorrow =
+        WorldTimeService.currentManilaTime.add(const Duration(days: 1));
+    final tomorrowIsoDate =
+        '${tomorrow.year.toString().padLeft(4, '0')}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
+
+    final result = await _tasksService.scheduleRemovalForTomorrow(
+      userUuid: userUuid,
+      taskId: taskId,
+      removeStartingDate: tomorrowIsoDate,
+    );
+
+    if (result.success) {
+      final idx = _tasks.indexWhere((t) => t.taskId == taskId);
+      if (idx >= 0) {
+        _tasks[idx] = result.task ??
+            _tasks[idx].copyWith(removeStartingDate: tomorrowIsoDate);
+        notifyListeners();
+      }
+    } else {
+      _errorMessage = result.message;
+      notifyListeners();
+    }
+    return result;
+  }
 }
