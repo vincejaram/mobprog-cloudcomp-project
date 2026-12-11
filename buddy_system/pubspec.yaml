@@ -50,4 +50,15 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/images/logo.png
+    - assets/images/NoFrameLogo.png
+    - assets/images/BuddySystem_Logo.png
+    - assets/images/BudSys_Logo.png
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/images/apk_logo.png"
+  min_sdk_android: 21
+  # Match your logo's background color so curved corners blend seamlessly
+  adaptive_icon_background: "#FFCE86" 
+  adaptive_icon_foreground: "assets/images/apk_logo.png"

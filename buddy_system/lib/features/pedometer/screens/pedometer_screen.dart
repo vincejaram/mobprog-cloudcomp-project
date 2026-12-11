@@ -3,19 +3,41 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
+import 'package:buddy_system/config/app_config.dart';
 
 import '../providers/pedometer_provider.dart';
 
 class PedoColors {
-  static const bg = Color(0xFF0F1222);
-  static const card = Color(0xFF1A1E33);
-  static const cardLight = Color(0xFF242942);
-  static const primary = Color(0xFF6C63FF);
-  static const accent = Color(0xFF00E0C6);
-  static const orange = Color(0xFFFF8A4C);
-  static const pink = Color(0xFFFF5C8A);
-  static const text = Colors.white;
-  static const muted = Color(0xFF8B90B0);
+  static Color background(BuildContext context) =>
+      Theme.of(context).scaffoldBackgroundColor;
+
+  static Color card(BuildContext context) =>
+      Theme.of(context).colorScheme.surface;
+
+  static Color border(BuildContext context) =>
+      Theme.of(context).colorScheme.outline;
+
+  static Color primary(BuildContext context) =>
+      Theme.of(context).colorScheme.primary;
+
+  static Color secondary(BuildContext context) =>
+      Theme.of(context).colorScheme.secondary;
+
+  static Color accent(BuildContext context) =>
+      Theme.of(context).colorScheme.tertiary;
+
+  static Color success(BuildContext context) => AppColors.success;
+
+  static Color warning(BuildContext context) => AppColors.warning;
+
+  static Color error(BuildContext context) =>
+      Theme.of(context).colorScheme.error;
+
+  static Color text(BuildContext context) =>
+      Theme.of(context).colorScheme.onSurface;
+
+  static Color muted(BuildContext context) =>
+      Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6);
 }
 
 class PedometerScreen extends StatefulWidget {
@@ -90,109 +112,98 @@ class _PedometerScreenState extends State<PedometerScreen>
     final kcal = steps * _kcalPerStep;
     final minutes = (steps / 100).round();
 
-    return Theme(
-      data: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: PedoColors.bg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: PedoColors.primary,
-          brightness: Brightness.dark,
-        ),
-      ),
-      child: Scaffold(
-        body: SafeArea(
-          child: RefreshIndicator(
-            onRefresh: () => pedo.refreshFromServer(widget.userId),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-              children: [
-                _buildHeader(goal),
-                const SizedBox(height: 20),
-                if (pedo.permissionDenied) _buildPermissionBanner(pedo),
-                if (pedo.sensorError != null)
-                  _Banner(
-                    color: PedoColors.pink,
-                    icon: Icons.error_outline_rounded,
-                    text: pedo.sensorError!,
-                  ),
-                if (pedo.approvalStatus == StepApprovalStatus.sending)
-                  const _Banner(
-                    color: PedoColors.primary,
-                    icon: Icons.sync_rounded,
-                    text: 'Goal reached! Auto-approving for all buddies…',
-                  ),
-                if (pedo.approvalStatus == StepApprovalStatus.approved)
-                  _Banner(
-                    color: PedoColors.accent,
-                    icon: Icons.emoji_events_rounded,
-                    text: pedo.approvalMessage.isNotEmpty
-                        ? pedo.approvalMessage
-                        : 'Goal reached! Your task was approved.',
-                  ),
-                if (pedo.approvalStatus == StepApprovalStatus.failed)
-                  _Banner(
-                    color: PedoColors.pink,
-                    icon: Icons.cloud_off_rounded,
-                    text: 'Couldn\'t submit your task: ${pedo.approvalMessage}',
-                    actionLabel: 'Retry',
-                    onAction: () => pedo.approveGoalForAllStreakmates(),
-                  ),
-                _buildRing(steps, goal, progress),
-                const SizedBox(height: 16),
-                _buildStatusChip(pedo.pedestrianStatus),
-                const SizedBox(height: 24),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.local_fire_department_rounded,
-                        color: PedoColors.orange,
-                        value: kcal.toStringAsFixed(0),
-                        unit: 'kcal',
-                        label: 'Calories',
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.place_rounded,
-                        color: PedoColors.accent,
-                        value: km.toStringAsFixed(2),
-                        unit: 'km',
-                        label: 'Distance',
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.timer_rounded,
-                        color: PedoColors.pink,
-                        value: '$minutes',
-                        unit: 'min',
-                        label: 'Active',
-                      ),
-                    ),
-                  ],
+    return Scaffold(
+      backgroundColor: PedoColors.background(context),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: () => pedo.refreshFromServer(widget.userId),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            children: [
+              _buildHeader(goal),
+              const SizedBox(height: 20),
+              if (pedo.permissionDenied) _buildPermissionBanner(pedo),
+              if (pedo.sensorError != null)
+                _Banner(
+                  color: PedoColors.error(context),
+                  icon: Icons.error_outline_rounded,
+                  text: pedo.sensorError!,
                 ),
-                const SizedBox(height: 24),
-                _buildActions(pedo),
-              ],
-            ),
+              if (pedo.approvalStatus == StepApprovalStatus.sending)
+                _Banner(
+                  color: PedoColors.primary(context),
+                  icon: Icons.sync_rounded,
+                  text: 'Goal reached! Auto-approving for all buddies…',
+                ),
+              if (pedo.approvalStatus == StepApprovalStatus.approved)
+                _Banner(
+                  color: PedoColors.success(context),
+                  icon: Icons.emoji_events_rounded,
+                  text: pedo.approvalMessage.isNotEmpty
+                      ? pedo.approvalMessage
+                      : 'Goal reached! Your task was approved.',
+                ),
+              if (pedo.approvalStatus == StepApprovalStatus.failed)
+                _Banner(
+                  color: PedoColors.error(context),
+                  icon: Icons.cloud_off_rounded,
+                  text: 'Couldn\'t submit your task: ${pedo.approvalMessage}',
+                  actionLabel: 'Retry',
+                  onAction: () => pedo.approveGoalForAllStreakmates(),
+                ),
+              _buildRing(steps, goal, progress),
+              const SizedBox(height: 16),
+              _buildStatusChip(pedo.pedestrianStatus),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StatCard(
+                      icon: Icons.local_fire_department_rounded,
+                      color: PedoColors.warning(context),
+                      value: kcal.toStringAsFixed(0),
+                      unit: 'kcal',
+                      label: 'Calories',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _StatCard(
+                      icon: Icons.place_rounded,
+                      color: PedoColors.accent(context),
+                      value: km.toStringAsFixed(2),
+                      unit: 'km',
+                      label: 'Distance',
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _StatCard(
+                      icon: Icons.timer_rounded,
+                      color: PedoColors.success(context),
+                      value: '$minutes',
+                      unit: 'min',
+                      label: 'Active',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              _buildActions(pedo),
+            ],
           ),
         ),
       ),
     );
   }
-
-  Widget _buildHeader(int goal) {
+    Widget _buildHeader(int goal) {
     final canPop = Navigator.of(context).canPop();
     return Row(
       children: [
         if (canPop) ...[
           Container(
             decoration: BoxDecoration(
-              color: PedoColors.card,
+              color: PedoColors.card(context),
               borderRadius: BorderRadius.circular(16),
             ),
             child: IconButton(
@@ -209,7 +220,10 @@ class _PedometerScreenState extends State<PedometerScreen>
             children: [
               Text(
                 _greeting(),
-                style: const TextStyle(color: PedoColors.muted, fontSize: 14),
+                style: TextStyle(
+                  color: PedoColors.muted(context),
+                  fontSize: 14,
+                ),
               ),
               const SizedBox(height: 4),
               const Text(
@@ -221,16 +235,16 @@ class _PedometerScreenState extends State<PedometerScreen>
         ),
         Container(
           decoration: BoxDecoration(
-            color: PedoColors.card,
+            color: PedoColors.card(context),
             borderRadius: BorderRadius.circular(16),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(
+              Icon(
                 Icons.flag_rounded,
-                color: PedoColors.accent,
+                color: PedoColors.accent(context),
                 size: 18,
               ),
               const SizedBox(width: 6),
@@ -256,14 +270,19 @@ class _PedometerScreenState extends State<PedometerScreen>
             width: 260,
             height: 260,
             child: CustomPaint(
-              painter: _RingPainter(progress: value),
+              painter: _RingPainter(
+                progress: value,
+                trackColor: PedoColors.border(context),
+                primaryColor: PedoColors.primary(context),
+                accentColor: PedoColors.accent(context),
+              ),
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.directions_walk_rounded,
-                      color: PedoColors.accent,
+                      color: PedoColors.accent(context),
                       size: 32,
                     ),
                     const SizedBox(height: 6),
@@ -277,8 +296,8 @@ class _PedometerScreenState extends State<PedometerScreen>
                     ),
                     Text(
                       'of ${_formatNumber(goal)} steps',
-                      style: const TextStyle(
-                        color: PedoColors.muted,
+                      style: TextStyle(
+                        color: PedoColors.muted(context),
                         fontSize: 14,
                       ),
                     ),
@@ -289,13 +308,15 @@ class _PedometerScreenState extends State<PedometerScreen>
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: PedoColors.primary.withValues(alpha: 0.2),
+                        color: PedoColors.primary(context).withValues(
+                          alpha: 0.2,
+                        ),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
                         '${(value * 100).toStringAsFixed(0)}%',
-                        style: const TextStyle(
-                          color: PedoColors.primary,
+                        style: TextStyle(
+                          color: PedoColors.primary(context),
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -314,22 +335,22 @@ class _PedometerScreenState extends State<PedometerScreen>
     final walking = status == 'walking';
     final stopped = status == 'stopped';
     final color = walking
-        ? PedoColors.accent
+        ? PedoColors.success(context)
         : stopped
-        ? PedoColors.orange
-        : PedoColors.muted;
+            ? PedoColors.warning(context)
+            : PedoColors.muted(context);
     final icon = walking
         ? Icons.directions_walk_rounded
         : stopped
-        ? Icons.accessibility_new_rounded
-        : Icons.help_outline_rounded;
+            ? Icons.accessibility_new_rounded
+            : Icons.help_outline_rounded;
     final label = walking
         ? 'Walking'
         : stopped
-        ? 'Stopped'
-        : status == 'unavailable'
-        ? 'Status unavailable'
-        : 'Waiting for movement…';
+            ? 'Stopped'
+            : status == 'unavailable'
+                ? 'Status unavailable'
+                : 'Waiting for movement…';
 
     return Center(
       child: AnimatedBuilder(
@@ -338,7 +359,7 @@ class _PedometerScreenState extends State<PedometerScreen>
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              color: PedoColors.card,
+              color: PedoColors.card(context),
               borderRadius: BorderRadius.circular(30),
               border: Border.all(
                 color: color.withValues(
@@ -375,8 +396,11 @@ class _PedometerScreenState extends State<PedometerScreen>
         icon: const Icon(Icons.restart_alt_rounded),
         label: const Text('Reset'),
         style: OutlinedButton.styleFrom(
-          foregroundColor: PedoColors.text,
-          side: const BorderSide(color: PedoColors.cardLight, width: 1.5),
+          foregroundColor: PedoColors.text(context),
+          side: BorderSide(
+            color: PedoColors.border(context),
+            width: 1.5,
+          ),
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -388,7 +412,7 @@ class _PedometerScreenState extends State<PedometerScreen>
 
   Widget _buildPermissionBanner(PedometerProvider pedo) {
     return _Banner(
-      color: PedoColors.orange,
+      color: PedoColors.warning(context),
       icon: Icons.lock_outline_rounded,
       text: 'Activity permission is needed to count your steps.',
       actionLabel: 'Allow',
@@ -402,7 +426,7 @@ class _PedometerScreenState extends State<PedometerScreen>
       },
     );
   }
-}
+  }
 
 class _StatCard extends StatelessWidget {
   final IconData icon;
@@ -424,7 +448,7 @@ class _StatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: PedoColors.card,
+        color: PedoColors.card(context),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Column(
@@ -447,17 +471,17 @@ class _StatCard extends StatelessWidget {
                 children: [
                   TextSpan(
                     text: value,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: PedoColors.text,
+                      color: PedoColors.text(context),
                     ),
                   ),
                   TextSpan(
                     text: ' $unit',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: PedoColors.muted,
+                      color: PedoColors.muted(context),
                     ),
                   ),
                 ],
@@ -467,7 +491,10 @@ class _StatCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: const TextStyle(fontSize: 12, color: PedoColors.muted),
+            style: TextStyle(
+              fontSize: 12,
+              color: PedoColors.muted(context),
+            ),
           ),
         ],
       ),
@@ -508,7 +535,10 @@ class _Banner extends StatelessWidget {
           if (actionLabel != null)
             TextButton(
               onPressed: onAction,
-              child: Text(actionLabel!, style: TextStyle(color: color)),
+              child: Text(
+                actionLabel!,
+                style: TextStyle(color: color),
+              ),
             ),
         ],
       ),
@@ -518,7 +548,16 @@ class _Banner extends StatelessWidget {
 
 class _RingPainter extends CustomPainter {
   final double progress;
-  _RingPainter({required this.progress});
+  final Color trackColor;
+  final Color primaryColor;
+  final Color accentColor;
+
+  _RingPainter({
+    required this.progress,
+    required this.trackColor,
+    required this.primaryColor,
+    required this.accentColor,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -528,43 +567,66 @@ class _RingPainter extends CustomPainter {
     final rect = Rect.fromCircle(center: center, radius: radius);
 
     final track = Paint()
-      ..color = PedoColors.card
+      ..color = trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
+
     canvas.drawCircle(center, radius, track);
 
     if (progress <= 0) return;
 
-    //progress tracker ni user
     final sweep = 2 * math.pi * progress;
+
     final arc = Paint()
-      ..shader = const SweepGradient(
+      ..shader = SweepGradient(
         startAngle: 0,
         endAngle: 2 * math.pi,
-        colors: [PedoColors.primary, PedoColors.accent, PedoColors.primary],
-        transform: GradientRotation(-math.pi / 2),
+        colors: [
+          primaryColor,
+          accentColor,
+          primaryColor,
+        ],
+        transform: const GradientRotation(-math.pi / 2),
       ).createShader(rect)
       ..style = PaintingStyle.stroke
       ..strokeWidth = stroke
       ..strokeCap = StrokeCap.round;
-    canvas.drawArc(rect, -math.pi / 2, sweep, false, arc);
+
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      sweep,
+      false,
+      arc,
+    );
 
     final angle = -math.pi / 2 + sweep;
+
     final dot = Offset(
       center.dx + radius * math.cos(angle),
       center.dy + radius * math.sin(angle),
     );
+
     canvas.drawCircle(
       dot,
       stroke / 2 + 4,
       Paint()
-        ..color = PedoColors.accent.withValues(alpha: 0.35)
+        ..color = accentColor.withValues(alpha: 0.35)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
-    canvas.drawCircle(dot, stroke / 2 - 3, Paint()..color = Colors.white);
+
+    canvas.drawCircle(
+      dot,
+      stroke / 2 - 3,
+      Paint()..color = Colors.white,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _RingPainter old) => old.progress != progress;
+  bool shouldRepaint(covariant _RingPainter old) =>
+      old.progress != progress ||
+      old.trackColor != trackColor ||
+      old.primaryColor != primaryColor ||
+      old.accentColor != accentColor;
 }

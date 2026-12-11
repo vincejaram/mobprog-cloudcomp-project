@@ -8,18 +8,18 @@ import '../../../core/widgets/app_feedback.dart';
 import '../../../core/widgets/user_avatar.dart';
 import '../../../models/chat.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../proof/widgets/quick_proof_helper.dart';
 import '../../chat/screens/streak_chat_list_screen.dart';
-import '../../proof/services/streak_proof_service.dart';
 import '../../friends/screens/friends_screen.dart';
 import '../../friends/services/api_friends_service.dart';
 import '../../pedometer/providers/pedometer_provider.dart';
 import '../../pedometer/screens/pedometer_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../proof/services/streak_proof_service.dart';
+import '../../proof/widgets/quick_proof_helper.dart';
 import '../../reporting/screens/issue_report_screen.dart';
+import '../../settings/screens/settings_screen.dart';
 import '../../tasks/screens/task_screen.dart';
 import '../../tasks/services/tasks_service.dart';
-import '../../settings/screens/settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,9 +29,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // flag para sa Send to All check icon kapag approved na ng lahat ng streakmates
+  // Flag for the Send to All check icon when approved by all streakmates
   bool _approvedByAllStreakmates = false;
-  //flag para maiwasan double-tap sa streak chats. nagawa ko kasi before
+  // Flag to prevent double-tapping on Streak Chats
   bool _isOpeningChats = false;
 
   @override
@@ -42,7 +42,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  //chine-check kung may active step task at kung approved na ng lahat ng accepted streakmates
+  // Check active step task status and whether any task is approved by all accepted streakmates
   Future<void> _syncHomeStatus() async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null || !mounted) return;
@@ -69,29 +69,28 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
 
-      // chine-check sa messages accepted streakmates kung approved na kahit isang task for the day
       final streakService = StreakProofService();
       final now = WorldTimeService.currentManilaTime;
-      //to check na non-step tasks lang sa send to all
       final taskIds = tasks
           .where((t) => !t.isStepTask)
           .map((t) => t.taskId)
           .toSet();
-      var anyTaskApprovedByAll = false;
+      bool anyTaskApprovedByAll = false;
 
       for (final taskId in taskIds) {
-        var approvedInAllChats = true;
+        bool approvedInAllChats = true;
         for (final friend in acceptedFriends) {
           final msgs = await streakService.fetchStreakMessages(
             userUuid: user.uuid,
             buddyUuid: friend.friendUuid,
           );
           final approvedForBuddy = msgs.any((m) {
-            final isMine = m.senderId == user.uuid ||
-                m.senderId == DummyChatData.currentUserId;
-            final isToday = m.timestamp.year == now.year &&
-                m.timestamp.month == now.month &&
-                m.timestamp.day == now.day;
+            final isMine = m.senderId == user.uuid;
+            final localTs = m.timestamp.toLocal();
+            final isToday =
+                localTs.year == now.year &&
+                localTs.month == now.month &&
+                localTs.day == now.day;
             return isMine &&
                 isToday &&
                 m.taskId == taskId &&
@@ -112,46 +111,27 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _approvedByAllStreakmates = anyTaskApprovedByAll);
       }
     } catch (_) {
-      // Panatilihin ang kasalukuyang state kung may transient error
+      // Preserve current state on transient error
     }
   }
 
-  //logout confirmation dialog
-  Future<void> handleLogout() async {
-    bool confirmed = await AppDialogs.showConfirmation(
-      context: context,
-      title: 'Logout Confirmation',
-      message: 'Are you sure you want to log out?',
-      confirmLabel: 'Log Out',
-      isDestructive: true,
-    );
-
-    if (confirmed == false || mounted == false) {
-      return;
-    }
-
-    await context.read<AuthProvider>().logout();
-  }
-
-  //for opening StreakChatListScreen kahit walang camera o naka-block ang camera permission
+  // Open StreakChatListScreen even if camera is unavailable or permission is blocked
   Future<void> openStreakChats() async {
-    //para pigilan sabay-sabay na pag-push ng chat list screen
     if (_isOpeningChats) return;
     _isOpeningChats = true;
 
     try {
       CameraDescription? firstCamera;
       try {
-        var cameras = await availableCameras();
+        final cameras = await availableCameras();
         if (cameras.isNotEmpty) {
           firstCamera = cameras.first;
         }
       } catch (e) {
-        // huwag i-block ang pagbukas ng chat list kahit denied ang camera permission
         debugPrint('Camera unavailable for chats: $e');
       }
 
-      if (mounted == false) return;
+      if (!mounted) return;
 
       await Navigator.push(
         context,
@@ -167,7 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // ni-remove ko step modal. diretso sa pedometerscreen kung may naka-set na step task sa Daily Tasks
+  // Navigate directly to PedometerScreen if an active step task exists in Daily Tasks
   Future<void> openStepCounterScreen() async {
     final user = context.read<AuthProvider>().currentUser;
     final pedoProvider = context.read<PedometerProvider>();
@@ -202,7 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   String getGreeting() {
-    var hour = WorldTimeService.currentManilaTime.hour;
+    final hour = WorldTimeService.currentManilaTime.hour;
     if (hour < 12) {
       return 'Good morning!';
     } else if (hour < 18) {
@@ -211,7 +191,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Good evening!';
   }
 
-  //reusable helper para sa action cards sa home screen
+  // Reusable helper for home screen action cards
   Widget buildHomeActionCard({
     required BuildContext context,
     required IconData icon,
@@ -223,8 +203,8 @@ class _HomeScreenState extends State<HomeScreen> {
     bool showApprovedCheck = false,
     bool isDisabled = false,
   }) {
-    var screenHeight = MediaQuery.sizeOf(context).height;
-    var screenWidth = MediaQuery.sizeOf(context).width;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final effectiveTint = isDisabled ? Colors.grey.shade200 : cardTintColor;
     final effectiveColor = isDisabled ? Colors.grey.shade500 : iconColor;
 
@@ -247,7 +227,6 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                //header row para sa icon at check icon kapag approved na ng lahat
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -282,7 +261,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   subtitle,
                   style: TextStyle(
@@ -302,11 +281,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    var user = context.watch<AuthProvider>().currentUser;
+    final user = context.watch<AuthProvider>().currentUser;
     final pedoProvider = context.watch<PedometerProvider>();
     final stepTaskEnabled = pedoProvider.hasActiveStepTask;
 
-    var userName = 'Buddy';
+    String userName = 'Buddy';
     if (user != null) {
       if (user.firstName.trim().isNotEmpty) {
         userName = user.firstName.trim();
@@ -315,14 +294,13 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    var screenWidth = MediaQuery.sizeOf(context).width;
-    var screenHeight = MediaQuery.sizeOf(context).height;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final screenHeight = MediaQuery.sizeOf(context).height;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('BuddySystem'),
+        title: const Text('BuddySystem'),
         actions: [
-          // profile button gamit DiceBear API avatar
           IconButton(
             tooltip: 'Profile',
             onPressed: () {
@@ -339,7 +317,6 @@ class _HomeScreenState extends State<HomeScreen> {
               radius: 16,
             ),
           ),
-          //binalik lang quick settings icon sa appbar
           IconButton(
             tooltip: 'Settings',
             onPressed: () {
@@ -350,14 +327,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               );
             },
-            icon: Icon(Icons.settings_rounded),
-          ),
-          IconButton(
-            tooltip: 'Logout',
-            onPressed: () {
-              handleLogout();
-            },
-            icon: Icon(Icons.logout_rounded),
+            icon: const Icon(Icons.settings_rounded),
           ),
         ],
       ),
@@ -377,10 +347,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: Colors.grey.shade600,
                 ),
               ),
-              SizedBox(height: 2),
+              const SizedBox(height: 2),
               Text(
                 'Hi, $userName!',
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
                 ),
@@ -402,7 +372,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                     ),
                     SizedBox(width: screenWidth * 0.03),
-                    //check icon lalabas lang kapag approved na ng lahat ng streakmates
                     buildHomeActionCard(
                       context: context,
                       icon: Icons.send_to_mobile_rounded,
@@ -443,7 +412,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       },
                     ),
                     SizedBox(width: screenWidth * 0.03),
-                    // naka-disable kung walang piniling step task sa daily rasks
                     buildHomeActionCard(
                       context: context,
                       icon: Icons.directions_walk_rounded,

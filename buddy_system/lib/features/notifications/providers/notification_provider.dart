@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../models/app_notification.dart';
-import '../../proof/services/streak_proof_service.dart';
 import '../../friends/services/api_friends_service.dart';
+import '../../proof/services/streak_proof_service.dart';
 import '../services/local_notification_service.dart';
 
 class NotificationProvider extends ChangeNotifier {
@@ -239,7 +239,7 @@ class NotificationProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
 
     if (enabled) {
-      //enable pa rin local/polling alerts kahit walang FCM token since nagiging error sa web nung early testing
+      // Enable local/polling alerts even if FCM token is unavailable
       await FcmService.instance
           .requestPermissionAndGetToken()
           .catchError((_) => null);
@@ -261,54 +261,6 @@ class NotificationProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     }
-  }
-
-  /// DUMMY DATA
-  Future<void> simulateDemoNotifications({
-    String buddyName = 'Buddy',
-    String buddyUuid = 'user_buddy_1',
-    int streakDays = 5,
-  }) async {
-    final chatNotif = AppNotification(
-      id: 'demo_chat_${DateTime.now().millisecondsSinceEpoch}',
-      type: AppNotificationType.chatMessage,
-      title: 'New message from $buddyName',
-      body: 'Hey! Just uploaded my task proof. Can you approve it?',
-      createdAt: DateTime.now(),
-      buddyUuid: buddyUuid,
-      buddyName: buddyName,
-      chatId: 'chat_1',
-    );
-
-    final streakNotif = AppNotification(
-      id: 'demo_streak_${DateTime.now().millisecondsSinceEpoch + 1}',
-      type: AppNotificationType.streakAtRisk,
-      title: 'Streak at risk ($streakDays days)!',
-      body:
-          'You haven\'t completed today\'s task yet. Submit proof or use a Streak Freeze soon!',
-      createdAt: DateTime.now(),
-    );
-
-    _notifications.insertAll(0, [streakNotif, chatNotif]);
-    notifyListeners();
-
-    if (!_alertsEnabled) return;
-
-    await _localNotifications.requestPermissions();
-
-    await _localNotifications.showNotification(
-      id: chatNotif.id.hashCode,
-      title: chatNotif.title,
-      body: chatNotif.body,
-      payload: 'chat:${chatNotif.chatId}',
-    );
-
-    await _localNotifications.showNotification(
-      id: streakNotif.id.hashCode,
-      title: streakNotif.title,
-      body: streakNotif.body,
-      payload: 'streak_risk',
-    );
   }
 
   void removeNotification(String notificationId) {

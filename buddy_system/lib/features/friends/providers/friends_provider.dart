@@ -12,6 +12,7 @@ class FriendsProvider extends ChangeNotifier {
 
   List<FriendModel> _friends = [];
   List<SearchUserModel> _searchResults = [];
+  String? _loadedForUserUuid;
   bool _isLoadingFriends = false;
   bool _isSearching = false;
   bool _isAddingFriend = false;
@@ -20,6 +21,7 @@ class FriendsProvider extends ChangeNotifier {
   String? _errorMessage;
 
   List<FriendModel> get friends => _friends;
+  String? get loadedForUserUuid => _loadedForUserUuid;
 
   List<FriendModel> get acceptedFriends => _friends
       .where((f) => f.status.trim().toLowerCase() == 'accepted')
@@ -52,7 +54,27 @@ class FriendsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void clearOnLogout() {
+    _friends = [];
+    _searchResults = [];
+    _loadedForUserUuid = null;
+    _isLoadingFriends = false;
+    _isSearching = false;
+    _isAddingFriend = false;
+    _isUpdatingFriend = false;
+    _hasSearched = false;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   Future<void> loadFriends(String userUuid, {String? status}) async {
+    if (_loadedForUserUuid != userUuid) {
+      _friends = [];
+      _searchResults = [];
+      _hasSearched = false;
+      _loadedForUserUuid = userUuid;
+    }
+
     _isLoadingFriends = true;
     _errorMessage = null;
     notifyListeners();
@@ -62,6 +84,7 @@ class FriendsProvider extends ChangeNotifier {
         userUuid: userUuid,
         status: status,
       );
+      _loadedForUserUuid = userUuid;
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
     } finally {

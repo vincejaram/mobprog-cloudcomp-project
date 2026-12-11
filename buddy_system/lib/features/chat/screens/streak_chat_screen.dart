@@ -9,13 +9,13 @@ import '../../../core/services/world_time_service.dart';
 import '../../../models/chat.dart';
 import '../../../models/task_model.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../proof/screens/confirm_proof_screen.dart';
-import '../../proof/screens/take_picture_screen.dart';
-import '../../proof/screens/focus_timer_screen.dart';
-import '../../proof/widgets/quick_proof_helper.dart';
 import '../../friends/providers/friends_provider.dart';
-import '../../tasks/services/tasks_service.dart';
+import '../../proof/screens/confirm_proof_screen.dart';
+import '../../proof/screens/focus_timer_screen.dart';
+import '../../proof/screens/take_picture_screen.dart';
 import '../../proof/services/streak_proof_service.dart';
+import '../../proof/widgets/quick_proof_helper.dart';
+import '../../tasks/services/tasks_service.dart';
 import '../widgets/chat_input_bar.dart';
 import '../widgets/proof_message_bubble.dart';
 import '../widgets/streak_chat_header.dart';
@@ -40,33 +40,27 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   List<UserTask> myDailyTasks = [];
   String? _loadedTasksForUserUuid;
-  //here naka-save yung live streak info from aws
   StreakData? streakData;
   bool _isLoadingMessages = false;
   bool _isStreakActionLoading = false;
-  //timer para mag-auto refresh yung chat every few secs
+  final Set<String> _processingApprovalIds = {};
   Timer? _chatRefreshTimer;
 
-  //kunin uuid ng current user, fallback sa dummy id pag wala
   String get currentUserUuid {
-    var uuid = context.read<AuthProvider>().currentUser?.uuid;
-    if (uuid != null && uuid.isNotEmpty) {
-      return uuid;
-    }
-    return DummyChatData.currentUserId;
+    return context.read<AuthProvider>().currentUser?.uuid ?? '';
   }
 
-  //latest proof status ng specific task SA CHAT NA TO lang (by current user today)
   ProofStatus _latestMyTaskProofStatusInChat(
     List<ChatMessage> messages,
     String taskId,
   ) {
+    final myUuid = currentUserUuid;
+    if (myUuid.isEmpty) return ProofStatus.none;
+
     final now = WorldTimeService.currentManilaTime;
     for (int i = messages.length - 1; i >= 0; i--) {
       final m = messages[i];
-      final isMine =
-          m.senderId == currentUserUuid ||
-          m.senderId == DummyChatData.currentUserId;
+      final isMine = m.senderId == myUuid;
       final localTs = m.timestamp.toLocal();
       final isSameDay =
           localTs.year == now.year &&
@@ -83,7 +77,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     return ProofStatus.none;
   }
 
-  // true kung APPROVED or PENDING pa latest proof ng task sa specific chat
   bool isTaskLockedInChat(List<ChatMessage> messages, String taskId) {
     final status = _latestMyTaskProofStatusInChat(messages, taskId);
     return status == ProofStatus.approved || status == ProofStatus.pending;
@@ -167,20 +160,17 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   @override
   void dispose() {
-    //cancel timer pag umalis sa chat screen para di mag-leak sa background
     _chatRefreshTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
   }
 
-  // getting real daily tasks ng user from TasksService
   Future<void> _syncDailyTasks(String uuid) async {
     try {
       final apiTasks = await TasksService().getTasks(userUuid: uuid);
-      if (mounted == false) return;
-      List<UserTask> loadedTasks = [];
-      for (var t in apiTasks) {
-        // skip step tasks since may sarili nang proof system
+      if (!mounted) return;
+      final loadedTasks = <UserTask>[];
+      for (final t in apiTasks) {
         if (t.isStepTask) continue;
         loadedTasks.add(
           UserTask(
@@ -200,33 +190,29 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //poll sa aws every 4 seconds para regular update for bagong chat or proof ni buddy
   void startChatAutoRefresh() {
-    _chatRefreshTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
+    _chatRefreshTimer = Timer.periodic(const Duration(seconds: 4), (_) {
       refreshChatSilently();
     });
   }
 
-  //background reload lang para di lumabas yung loading circle every 4 secs
-  void refreshChatSilently() async {
-    var uuid = context.read<AuthProvider>().currentUser?.uuid;
-    if (uuid == null || uuid.isEmpty) {
-      return;
-    }
+  Future<void> refreshChatSilently() async {
+    final uuid = context.read<AuthProvider>().currentUser?.uuid;
+    if (uuid == null || uuid.isEmpty) return;
 
     try {
-      var fetchedMessages = await streakProofService.fetchStreakMessages(
+      final fetchedMessages = await streakProofService.fetchStreakMessages(
         userUuid: uuid,
         buddyUuid: widget.chatRoom.buddyUuid,
       );
-      var fetchedStreak = await streakProofService.fetchStreak(
+      final fetchedStreak = await streakProofService.fetchStreak(
         uuid,
         buddyUuid: widget.chatRoom.buddyUuid,
       );
 
-      if (mounted == false) return;
+      if (!mounted) return;
 
-      int oldCount = widget.chatRoom.messages.length;
+      final oldCount = widget.chatRoom.messages.length;
       setState(() {
         streakData = fetchedStreak;
         widget.chatRoom.currentStreak = fetchedStreak.currentStreak;
@@ -235,7 +221,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         }
       });
 
-      //scroll pababa lang pag may nadagdag na bagong message
       if (fetchedMessages.length > oldCount) {
         scrollToBottom();
       }
@@ -244,12 +229,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //load streak data tas chat history pag bukas ng room
-  void loadInitialData() async {
-    var uuid = context.read<AuthProvider>().currentUser?.uuid;
-    if (uuid == null || uuid.isEmpty) {
-      return;
-    }
+  Future<void> loadInitialData() async {
+    final uuid = context.read<AuthProvider>().currentUser?.uuid;
+    if (uuid == null || uuid.isEmpty) return;
 
     _loadedTasksForUserUuid = uuid;
 
@@ -257,7 +239,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       _isLoadingMessages = true;
     });
 
-    //sabay-sabay i-load tasks, streak, at messages para mas mabilis magbukas screen
     try {
       final results = await Future.wait<dynamic>([
         TasksService()
@@ -277,12 +258,12 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
             .catchError((_) => <ChatMessage>[]),
       ]);
 
-      if (mounted == false) return;
+      if (!mounted) return;
 
       final apiTasks = results[0];
       if (apiTasks is List) {
-        List<UserTask> loadedTasks = [];
-        for (var t in apiTasks) {
+        final loadedTasks = <UserTask>[];
+        for (final t in apiTasks) {
           if (t.isStepTask) continue;
           loadedTasks.add(
             UserTask(
@@ -325,7 +306,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //auto scroll sa pinakababa pag may bagong message
   void scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
@@ -338,17 +318,14 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     });
   }
 
-  //send normal text message then save sa aws
   Future<void> sendText(String text) async {
-    var trimmed = text.trim();
-    if (trimmed.isEmpty) {
-      return;
-    }
+    final trimmed = text.trim();
+    final myUuid = currentUserUuid;
+    if (trimmed.isEmpty || myUuid.isEmpty) return;
 
-    //tempMsg muna para lumabas agad sa screen bago pa matapos yung api call
-    var tempMsg = ChatMessage(
-      id: DateTime.now().toString(),
-      senderId: currentUserUuid,
+    final tempMsg = ChatMessage(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      senderId: myUuid,
       text: trimmed,
       timestamp: DateTime.now(),
     );
@@ -359,15 +336,14 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     scrollToBottom();
 
     try {
-      var savedMsg = await streakProofService.sendStreakMessage(
-        senderUuid: currentUserUuid,
+      final savedMsg = await streakProofService.sendStreakMessage(
+        senderUuid: myUuid,
         buddyUuid: widget.chatRoom.buddyUuid,
         messageText: trimmed,
         messageType: 'text',
         streakSnapshot: widget.chatRoom.currentStreak,
       );
-      if (mounted == false) return;
-      //change tempMsg to actual from db
+      if (!mounted) return;
       setState(() {
         for (int i = 0; i < widget.chatRoom.messages.length; i++) {
           if (widget.chatRoom.messages[i] == tempMsg) {
@@ -381,9 +357,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //used para kunin list ng accepted buddies na pwede ring pag-sendan ng same proof (naka-disable pag pending o approved na sa chat nila today)
   Future<List<ProofBuddyOption>> buildBuddyOptions(String taskId) async {
-    List<ProofBuddyOption> options = [
+    final myUuid = currentUserUuid;
+    final options = <ProofBuddyOption>[
       ProofBuddyOption(
         buddyUuid: widget.chatRoom.buddyUuid,
         buddyName: widget.chatRoom.buddyName,
@@ -394,27 +370,26 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       ),
     ];
 
+    if (myUuid.isEmpty) return options;
+
     try {
       final friendsProvider = context.read<FriendsProvider>();
       if (friendsProvider.acceptedFriends.isEmpty &&
           !friendsProvider.isLoadingFriends) {
-        await friendsProvider.loadFriends(currentUserUuid);
+        await friendsProvider.loadFriends(myUuid);
       }
-      var friends = friendsProvider.acceptedFriends;
-      for (var f in friends) {
+      for (final f in friendsProvider.acceptedFriends) {
         if (f.friendUuid != widget.chatRoom.buddyUuid &&
-            f.friendUuid != currentUserUuid) {
+            f.friendUuid != myUuid) {
           bool lockedInOtherChat = false;
           try {
-            var otherMsgs = await streakProofService.fetchStreakMessages(
-              userUuid: currentUserUuid,
+            final otherMsgs = await streakProofService.fetchStreakMessages(
+              userUuid: myUuid,
               buddyUuid: f.friendUuid,
               limit: 25,
             );
             lockedInOtherChat = isTaskLockedInChat(otherMsgs, taskId);
-          } catch (_) {
-            //ignore kung di ma-fetch yung ibang chat
-          }
+          } catch (_) {}
 
           options.add(
             ProofBuddyOption(
@@ -425,14 +400,11 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           );
         }
       }
-    } catch (_) {
-      //ignore pag wala pang loaded friends sa provider
-    }
+    } catch (_) {}
     return options;
   }
 
-  //open camera para mag-pic ng proof tas forward sa ConfirmProofScreen -> upload sa s3 at chat
-  void takeProofPicture(UserTask selectedTask) async {
+  Future<void> takeProofPicture(UserTask selectedTask) async {
     if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
     CameraDescription? activeCamera = widget.camera;
@@ -458,11 +430,11 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       return;
     }
 
-    var options = await buildBuddyOptions(selectedTask.taskId);
-    if (mounted == false) return;
+    final options = await buildBuddyOptions(selectedTask.taskId);
+    if (!mounted) return;
     final CameraDescription cameraToUse = activeCamera;
 
-    var result = await Navigator.of(context).push<dynamic>(
+    final result = await Navigator.of(context).push<dynamic>(
       MaterialPageRoute(
         builder: (context) => TakePictureScreen(
           camera: cameraToUse,
@@ -473,7 +445,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       ),
     );
 
-    if (result == null || mounted == false) return;
+    if (result == null || !mounted) return;
     if (result is ConfirmProofResult) {
       await uploadAndSendImageProof(
         selectedTask,
@@ -486,68 +458,65 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //pili ng existing photo sa gallery tas pasa sa ConfirmProofScreen para ma-compress bago i-send
-  void pickGalleryProof(UserTask selectedTask) async {
+  Future<void> pickGalleryProof(UserTask selectedTask) async {
     if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
     try {
-      var picker = ImagePicker();
-      var picked = await picker.pickImage(source: ImageSource.gallery);
-      if (picked == null || mounted == false) return;
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(source: ImageSource.gallery);
+      if (picked == null || !mounted) return;
 
-      var options = await buildBuddyOptions(selectedTask.taskId);
-      if (mounted == false) return;
+      final options = await buildBuddyOptions(selectedTask.taskId);
+      if (!mounted) return;
 
-      var result = await Navigator.of(context).push<dynamic>(
+      final result = await Navigator.of(context).push<dynamic>(
         MaterialPageRoute(
           builder: (context) => ConfirmProofScreen(
             imagePath: picked.path,
             buddyOptions: options,
             currentBuddyUuid: widget.chatRoom.buddyUuid,
-            //default editable text para sa proof
             initialCaption: 'Here is my proof for ${selectedTask.title}',
           ),
         ),
       );
 
-      if (result == null || mounted == false) return;
+      if (result == null || !mounted) return;
 
       if (result is ConfirmProofResult) {
         await uploadAndSendImageProof(
           selectedTask,
           result.imagePath,
           targetBuddyUuids: result.selectedBuddyUuids,
-          // na-edit na caption from sa confirmproofscreen
           customProofText: result.caption,
         );
       } else if (result is String) {
         await uploadAndSendImageProof(selectedTask, result);
       }
     } catch (e) {
-      if (mounted == false) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Gallery error: $e')),
       );
     }
   }
 
-  //shared helper para sa camera at gallery image upload (pwede rin i-send sa multiple buddies)
   Future<void> uploadAndSendImageProof(
     UserTask selectedTask,
     String imagePath, {
     List<String>? targetBuddyUuids,
     String? customProofText,
   }) async {
-    if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
+    final myUuid = currentUserUuid;
+    if (myUuid.isEmpty || _blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
-    // using custom text kung na-edit ng user
-    var proofText =
+    final proofText =
         (customProofText != null && customProofText.trim().isNotEmpty)
         ? customProofText.trim()
         : 'Here is my proof for ${selectedTask.title}';
-    ChatMessage proofMsg = ChatMessage(
-      id: DateTime.now().toString(),
-      senderId: currentUserUuid,
+
+    final proofMsg = ChatMessage(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      senderId: myUuid,
       text: proofText,
       timestamp: DateTime.now(),
       imagePath: imagePath,
@@ -563,16 +532,14 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     scrollToBottom();
 
     try {
-      //upload muna sa s3 isang beses para makuha yung s3Key
-      var s3Key = await streakProofService.submitProof(
-        uuid: currentUserUuid,
+      final s3Key = await streakProofService.submitProof(
+        uuid: myUuid,
         taskId: selectedTask.taskId,
         imagePath: imagePath,
       );
 
-      // save sa chat messages table
       await streakProofService.sendStreakMessage(
-        senderUuid: currentUserUuid,
+        senderUuid: myUuid,
         buddyUuid: widget.chatRoom.buddyUuid,
         messageText: proofText,
         messageType: 'proof_pending',
@@ -585,14 +552,13 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         proofStatus: ProofStatus.pending,
       );
 
-      // kung may iba pang piniling buddies sa ConfirmProofScreen, sending din same s3Key sa chat nila
       int extraSentCount = 0;
       if (targetBuddyUuids != null) {
-        for (var otherBuddyUuid in targetBuddyUuids) {
+        for (final otherBuddyUuid in targetBuddyUuids) {
           if (otherBuddyUuid != widget.chatRoom.buddyUuid &&
               otherBuddyUuid.isNotEmpty) {
             await streakProofService.sendStreakMessage(
-              senderUuid: currentUserUuid,
+              senderUuid: myUuid,
               buddyUuid: otherBuddyUuid,
               messageText: proofText,
               messageType: 'proof_pending',
@@ -608,21 +574,19 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         }
       }
 
-      if (mounted == false) return;
+      if (!mounted) return;
       setState(() {
         proofMsg.proofImageKey = s3Key;
       });
 
-      var sentText = 'Proof uploaded to AWS! Waiting for buddy approval.';
-      if (extraSentCount > 0) {
-        sentText =
-            'Proof sent to ${extraSentCount + 1} buddies! Waiting for approval.';
-      }
+      final sentText = extraSentCount > 0
+          ? 'Proof sent to ${extraSentCount + 1} buddies! Waiting for approval.'
+          : 'Proof uploaded to AWS! Waiting for buddy approval.';
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(sentText)),
       );
     } catch (e) {
-      if (mounted == false) return;
+      if (!mounted) return;
       setState(() {
         widget.chatRoom.messages.remove(proofMsg);
       });
@@ -633,9 +597,9 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
   }
 
   Future<void> openLockedTimerProof(UserTask selectedTask) async {
-    if (_blockIfAlreadyLockedInThisChat(selectedTask)) return;
+    final myUuid = currentUserUuid;
+    if (myUuid.isEmpty || _blockIfAlreadyLockedInThisChat(selectedTask)) return;
 
-    //auto-approve if set timer
     final hasPresetTag =
         selectedTask.timerMinutes != null && selectedTask.timerMinutes! > 0;
 
@@ -659,12 +623,10 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     List<String> targetBuddies = [widget.chatRoom.buddyUuid];
 
     if (hasPresetTag) {
-      // pag auto-approve, sync sa lahat ng eligible buddies
       if (eligibleOptions.isNotEmpty) {
         targetBuddies = eligibleOptions.map((o) => o.buddyUuid).toList();
       }
     } else if (eligibleOptions.length > 1) {
-      // option din i-send sa all or ibang buddies
       final pickedBuddies = await _showTimerBuddyPickerDialog(
         selectedTask.title,
         eligibleOptions,
@@ -676,7 +638,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     final completed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => FocusTimerScreen(
-          userUuid: currentUserUuid,
+          userUuid: myUuid,
           taskId: selectedTask.taskId,
           taskTitle: selectedTask.title,
           taskCategory: selectedTask.category,
@@ -694,7 +656,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
           selectedTask.isCompletedToday = true;
         });
       }
-      refreshChatSilently();
+      await refreshChatSilently();
     }
   }
 
@@ -795,24 +757,23 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     );
   }
 
-  //pag approve/reject cinlick, update status then save sa aws para di mag-reset pag nag-auto refresh
-  void handleApproval(ChatMessage msg, bool isApproved) async {
-    bool isDummyMessage = false;
-    if (msg.senderId.startsWith('user_buddy_')) {
-      isDummyMessage = true;
-    }
-    if (msg.taskId != null && msg.taskId!.startsWith('t_buddy_')) {
-      isDummyMessage = true;
-    }
+  Future<void> handleApproval(ChatMessage msg, bool isApproved) async {
+    final myUuid = currentUserUuid;
+    if (myUuid.isEmpty) return;
 
-    if (isApproved == false) {
-      setState(() {
-        msg.proofStatus = ProofStatus.rejected;
-      });
-      if (isDummyMessage == false) {
+    // Prevent duplicate requests from rapid double-taps on Approve/Reject
+    final lockKey = '${msg.id}_${msg.taskId ?? ''}';
+    if (_processingApprovalIds.contains(lockKey)) return;
+    _processingApprovalIds.add(lockKey);
+
+    try {
+      if (!isApproved) {
+        setState(() {
+          msg.proofStatus = ProofStatus.rejected;
+        });
         try {
           await streakProofService.sendStreakMessage(
-            senderUuid: currentUserUuid,
+            senderUuid: myUuid,
             buddyUuid: widget.chatRoom.buddyUuid,
             messageText:
                 'Rejected ${widget.chatRoom.buddyName}\'s proof. Please send a clearer one!',
@@ -823,27 +784,22 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         } catch (e) {
           debugPrint('Failed to save rejection message: $e');
         }
+        return;
       }
-      return;
-    }
 
-    setState(() {
-      msg.proofStatus = ProofStatus.approved;
-      widget.chatRoom.bothVerifiedToday = true;
-    });
+      setState(() {
+        msg.proofStatus = ProofStatus.approved;
+        widget.chatRoom.bothVerifiedToday = true;
+      });
 
-    try {
-      if (isDummyMessage == false &&
-          msg.taskId != null &&
-          msg.taskId!.isNotEmpty) {
+      if (msg.taskId != null && msg.taskId!.isNotEmpty) {
         await streakProofService.approveProof(
           taskOwnerUuid: msg.senderId,
           taskId: msg.taskId!,
-          approverFriendUuid: currentUserUuid,
+          approverFriendUuid: myUuid,
         );
 
-        // Check if ALL accepted buddies of the task owner have approved this task today;
-        // if not all have approved yet, keep isCompleted = false on the Task Screen
+        // Keep task incomplete if the task owner has other buddies who haven't approved yet
         try {
           final ownerTasks = await TasksService().getTasks(
             userUuid: msg.senderId,
@@ -857,7 +813,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
                 (f) =>
                     f.friendUuid.isNotEmpty &&
                     f.friendUuid != msg.senderId &&
-                    f.friendUuid != currentUserUuid,
+                    f.friendUuid != myUuid,
               )
               .toList();
 
@@ -892,86 +848,76 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
               isCompleted: false,
             );
           }
-        } catch (_) {
-          // Ignore if cross-user task check is restricted
-        }
+        } catch (_) {}
       }
 
-      int latestStreak = widget.chatRoom.currentStreak;
-      if (currentUserUuid != DummyChatData.currentUserId &&
-          isDummyMessage == false) {
-        await streakProofService.recordCompletion(
-          uuid: msg.senderId,
-          buddyUuid: currentUserUuid,
-        );
+      final senderStreak = await streakProofService.recordCompletion(
+        uuid: msg.senderId,
+        buddyUuid: myUuid,
+      );
 
-        var updatedStreak = await streakProofService.recordCompletion(
-          uuid: currentUserUuid,
-          buddyUuid: widget.chatRoom.buddyUuid,
-        );
-        latestStreak = updatedStreak.currentStreak;
+      final myStreak = await streakProofService.fetchStreak(
+        myUuid,
+        buddyUuid: widget.chatRoom.buddyUuid,
+      );
 
-        final myStreak = await streakProofService.fetchStreak(
-          currentUserUuid,
-          buddyUuid: widget.chatRoom.buddyUuid,
-        );
-        latestStreak = myStreak.currentStreak;
+      if (!mounted) return;
+      setState(() {
+        streakData = myStreak;
+        widget.chatRoom.currentStreak = myStreak.currentStreak;
+      });
 
-        if (mounted == false) return;
-        setState(() {
-          streakData = updatedStreak;
-          widget.chatRoom.currentStreak = latestStreak;
-        });
-      }
+      // Single confirmation message in chat (duplicate sendStreakMessage removed)
+      await streakProofService.sendStreakMessage(
+        senderUuid: myUuid,
+        buddyUuid: widget.chatRoom.buddyUuid,
+        messageText: 'Approved ${widget.chatRoom.buddyName}\'s proof!',
+        messageType: 'proof_approved',
+        streakSnapshot: senderStreak.currentStreak,
+        taskId: msg.taskId,
+      );
 
-      // confirmation message sa chat
-      if (isDummyMessage == false) {
-        await streakProofService.sendStreakMessage(
-          senderUuid: currentUserUuid,
-          buddyUuid: widget.chatRoom.buddyUuid,
-          messageText: 'Approved ${widget.chatRoom.buddyName}\'s proof!',
-          messageType: 'proof_approved',
-          streakSnapshot: latestStreak,
-          taskId: msg.taskId,
-        );
-      }
+      await refreshChatSilently();
 
-      if (mounted == false) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Approved ${widget.chatRoom.buddyName}\'s proof!'),
         ),
       );
     } catch (e) {
-      if (mounted == false) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
       );
+    } finally {
+      _processingApprovalIds.remove(lockKey);
     }
   }
 
-  //send reminder message to buddy
-  void handleNudge() async {
+  Future<void> handleNudge() async {
     await sendText(
       '👋 Hey ${widget.chatRoom.buddyName}, don\'t forget to submit today\'s proof!',
     );
-    if (mounted == false) return;
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Nudged ${widget.chatRoom.buddyName}!')),
     );
   }
 
-  //using streak freeze para di maputol streak
-  void handleStreakFreeze() async {
+  Future<void> handleStreakFreeze() async {
+    final myUuid = currentUserUuid;
+    if (myUuid.isEmpty) return;
+
     setState(() {
       _isStreakActionLoading = true;
     });
     try {
-      var result = await streakProofService.applyFreeze(
-        currentUserUuid,
+      final result = await streakProofService.applyFreeze(
+        myUuid,
         buddyUuid: widget.chatRoom.buddyUuid,
       );
-      if (mounted == false) return;
+      if (!mounted) return;
       setState(() {
         streakData = result.streak;
         widget.chatRoom.currentStreak = result.streak.currentStreak;
@@ -980,7 +926,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         SnackBar(content: Text(result.message)),
       );
     } catch (e) {
-      if (mounted == false) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
       );
@@ -993,17 +939,19 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  //for restore pag may restore balance pa
-  void handleStreakRestore() async {
+  Future<void> handleStreakRestore() async {
+    final myUuid = currentUserUuid;
+    if (myUuid.isEmpty) return;
+
     setState(() {
       _isStreakActionLoading = true;
     });
     try {
-      var result = await streakProofService.applyRestore(
-        currentUserUuid,
+      final result = await streakProofService.applyRestore(
+        myUuid,
         buddyUuid: widget.chatRoom.buddyUuid,
       );
-      if (mounted == false) return;
+      if (!mounted) return;
       setState(() {
         streakData = result.streak;
         widget.chatRoom.currentStreak = result.streak.currentStreak;
@@ -1012,7 +960,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
         SnackBar(content: Text(result.message)),
       );
     } catch (e) {
-      if (mounted == false) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
       );
@@ -1025,7 +973,6 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
     }
   }
 
-  // format date header sa pagitan ng mga araw sa chat
   String _formatDateHeader(DateTime dt) {
     final local = dt.toLocal();
     final now = WorldTimeService.currentManilaTime;
@@ -1051,20 +998,16 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    //circle loading spinner
+    final myUuid = currentUserUuid;
+
     Widget chatBodyContent = ListView.builder(
       controller: _scrollController,
       itemCount: widget.chatRoom.messages.length,
       itemBuilder: (context, index) {
-        var currentMsg = widget.chatRoom.messages[index];
-        //check kung me nag-send para right aligned yung bubble
-        bool isMe = false;
-        if (currentMsg.senderId == currentUserUuid ||
-            currentMsg.senderId == DummyChatData.currentUserId) {
-          isMe = true;
-        }
+        final currentMsg = widget.chatRoom.messages[index];
+        final isMe = myUuid.isNotEmpty && currentMsg.senderId == myUuid;
 
-        bool showDateHeader = index == 0 ||
+        final showDateHeader = index == 0 ||
             _isDifferentDay(
               widget.chatRoom.messages[index - 1].timestamp,
               currentMsg.timestamp,
@@ -1109,7 +1052,7 @@ class _StreakChatScreenState extends State<StreakChatScreen> {
       },
     );
 
-    if (_isLoadingMessages == true) {
+    if (_isLoadingMessages) {
       chatBodyContent = const Center(
         child: CircularProgressIndicator(),
       );
