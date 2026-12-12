@@ -108,11 +108,11 @@ def lambda_handler(event, context):
                     "body": json.dumps({"message": "Missing required field: currentPassword"}),
                 }
 
-            if len(new_password) < 6:
+            if len(new_password) < 8:
                 return {
                     "statusCode": 400,
                     "headers": headers,
-                    "body": json.dumps({"message": "New password must be at least 6 characters long"}),
+                    "body": json.dumps({"message": "New password must be at least 8 characters long"}),
                 }
 
             stored_pw = existing_user.get("password", "")

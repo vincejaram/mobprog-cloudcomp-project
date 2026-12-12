@@ -5,7 +5,8 @@ from botocore.exceptions import ClientError
 
 # This function is for the steps and timer functions
 # The only thing that this function needs is the uuid and the taskid
-# This function automatically approves the given task when called unless something went wrong with the json sent or the task was already approved
+# This function automatically approves the given task and marks it completed
+# unless something went wrong with the json sent or the task doesn't exist
 
 def lambda_handler(event, context):
     dynamodb = boto3.resource("dynamodb")
@@ -13,6 +14,7 @@ def lambda_handler(event, context):
 
     # CORS headers
     headers = {
+        "Content-Type": "application/json",
         "Access-Control-Allow-Headers": "Content-Type",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "OPTIONS,POST",
@@ -40,26 +42,34 @@ def lambda_handler(event, context):
             "body": json.dumps({"message": "uuid and taskid are required"}),
         }
 
-    # Auto approve task in DynamoDB
+    now = int(time.time())
+
+    # Auto approve the task and mark it completed
     # No goal check here, the frontend only calls this once the goal is reached
     try:
         table.update_item(
             Key={"uuid": user_id, "taskid": task_id},
-            UpdateExpression="SET approvalStatus = :approved",
-            ConditionExpression=(
-                "attribute_exists(taskid) AND dueAt > :now"
+            UpdateExpression=(
+                "SET #approval = :approved, "
+                "#st = :completed, "
+                "updatedAt = :now"
             ),
+            ConditionExpression="attribute_exists(taskid)",
+            ExpressionAttributeNames={
+                "#approval": "approvalStatus",
+                "#st": "status",
+            },
             ExpressionAttributeValues={
                 ":approved": "approved",
                 ":completed": "completed",
-                ":now": int(time.time()),
+                ":now": now,
             },
         )
 
         return {
             "statusCode": 200,
             "headers": headers,
-            "body": json.dumps({"message": "Task approved automatically"}),
+            "body": json.dumps({"message": "Task approved and marked completed"}),
         }
 
     except ClientError as e:
@@ -67,9 +77,7 @@ def lambda_handler(event, context):
             return {
                 "statusCode": 409,
                 "headers": headers,
-                "body": json.dumps(
-                    {"message": "Task not found, expired, or already approved"}
-                ),
+                "body": json.dumps({"message": "Task not found"}),
             }
         return {
             "statusCode": 500,

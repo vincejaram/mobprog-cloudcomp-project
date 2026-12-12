@@ -293,7 +293,7 @@ def update_task(event, user):
             changes["status"], changes["completedAt"] = "completed", now
         else:
             changes["status"] = "incomplete"
-            removes.append("completedAt")
+            removes.extend(["completedAt", "approvedBy", "approvalStatus", "proofImageKey"])
 
     names = {f"#{k}": k for k in [*changes, *removes]}
     expr = "SET " + ", ".join(f"#{k} = :{k}" for k in changes)

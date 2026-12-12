@@ -77,31 +77,42 @@ def lambda_handler(event, context):
             "body": json.dumps({"message": str(e)}),
         }
 
-    # Update task in DynamoDB with approvalStatus and proofImageKey
-    # will only update if every input is confirmed and if the task has not expired
-    # expiry confirmation uses the expiresat attribute in the tasks table
-    # if this name changes just update the name here
-    
+    # Update task in DynamoDB with the new proof, set the status to pending and clear earlier approvals
+    # allowed even if the task was already approved, but not if the task is missing
+    # if the attribute names change just update them here
+
     try:
-        table.update_item(
+        response = table.update_item(
             Key={"uuid": user_id, "taskid": task_id},
-            UpdateExpression="SET proofImageKey = :k, approvalStatus = :pending, updatedAt = :now",
+            UpdateExpression=(
+                "SET proofImageKey = :k, approvalStatus = :pending, updatedAt = :now "
+                "REMOVE approvedBy"
+            ),
             ConditionExpression=(
-                "attribute_exists(taskid) AND "
-                "(attribute_not_exists(dueAt) OR dueAt > :now)"
+                "attribute_exists(taskid)"
             ),
             ExpressionAttributeValues={
                 ":k": key,
                 ":pending": "pending",
                 ":now": int(time.time()),
             },
+            ReturnValues="UPDATED_OLD",
         )
+
+        # Delete the previous proof image now that the new one is attached
+        # a failure here is ignored so it can't fail a submission that already worked
+        old_key = response.get("Attributes", {}).get("proofImageKey")
+        if old_key and old_key != key:
+            try:
+                s3.delete_object(Bucket=bucket_name, Key=old_key)
+            except Exception:
+                pass
 
         return {
             "statusCode": 200,
             "headers": headers,
             "body": json.dumps(
-                {"message": "Proof submitted successfully", 
+                {"message": "Proof submitted successfully",
                 "data": {"proofImageKey": key}}
             ),
         }
@@ -112,7 +123,7 @@ def lambda_handler(event, context):
                 "statusCode": 409,
                 "headers": headers,
                 "body": json.dumps(
-                    {"message": "Task not found, expired, or already approved"}
+                    {"message": "Task not found"}
                 ),
             }
         return {
