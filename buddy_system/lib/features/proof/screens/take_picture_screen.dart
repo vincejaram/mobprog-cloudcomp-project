@@ -56,8 +56,6 @@ class TakePictureScreenState extends State<TakePictureScreen> {
     _controller?.dispose();
     super.dispose();
   }
-
-  // Capture photo and go straight to ConfirmProofScreen (which has Retake + proof message input)
   Future<void> captureAndConfirm() async {
     if (_isCapturing || _controller == null) return;
     setState(() => _isCapturing = true);
@@ -84,7 +82,6 @@ class TakePictureScreenState extends State<TakePictureScreen> {
       if (result != null) {
         Navigator.of(context).pop(result);
       } else {
-        // User tapped Retake or Back on ConfirmProofScreen -> stay on live camera
         setState(() => _isCapturing = false);
       }
     } catch (e) {

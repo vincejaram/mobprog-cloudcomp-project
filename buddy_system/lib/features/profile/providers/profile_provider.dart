@@ -85,8 +85,6 @@ class ProfileProvider extends ChangeNotifier {
       return ProfileActionResult.failure(_errorMessage!);
     }
   }
-
-  // CHANGE PASSWORD
   Future<ProfileActionResult> changePassword({
     required UserModel currentUser,
     required String currentPassword,

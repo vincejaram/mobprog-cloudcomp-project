@@ -35,8 +35,6 @@ class TaskModel {
   bool get isTimerTask => timerMinutes != null && timerMinutes! > 0;
   bool get isScheduledForRemoval =>
       removeStartingDate != null && removeStartingDate!.isNotEmpty;
-
-  // linis description para matanggal [steps:XXXX] or [timer:XX] markers
   String get cleanDescription {
     return description
         .replaceAll(RegExp(r'\[steps:\d+\]'), '')

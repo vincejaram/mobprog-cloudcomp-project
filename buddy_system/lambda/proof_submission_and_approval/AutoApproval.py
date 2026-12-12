@@ -3,16 +3,10 @@ import time
 import boto3
 from botocore.exceptions import ClientError
 
-# This function is for the steps and timer functions
-# The only thing that this function needs is the uuid and the taskid
-# This function automatically approves the given task and marks it completed
-# unless something went wrong with the json sent or the task doesn't exist
-
 def lambda_handler(event, context):
     dynamodb = boto3.resource("dynamodb")
     table = dynamodb.Table("BuddySystem_Tasks")
 
-    # CORS headers
     headers = {
         "Content-Type": "application/json",
         "Access-Control-Allow-Headers": "Content-Type",
@@ -20,7 +14,6 @@ def lambda_handler(event, context):
         "Access-Control-Allow-Methods": "OPTIONS,POST",
     }
 
-    # Parse JSON body
     try:
         body = json.loads(event.get("body") or "{}")
     except Exception:
@@ -30,11 +23,9 @@ def lambda_handler(event, context):
             "body": json.dumps({"message": "Invalid JSON body"}),
         }
 
-    # Extract fields
     user_id = body.get("uuid")
     task_id = body.get("taskid")
 
-    # Validation
     if not user_id or not task_id:
         return {
             "statusCode": 400,
@@ -44,8 +35,6 @@ def lambda_handler(event, context):
 
     now = int(time.time())
 
-    # Auto approve the task and mark it completed
-    # No goal check here, the frontend only calls this once the goal is reached
     try:
         table.update_item(
             Key={"uuid": user_id, "taskid": task_id},

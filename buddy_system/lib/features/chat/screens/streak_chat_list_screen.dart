@@ -24,8 +24,6 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
   String? _loadedForUserUuid;
   bool _isInitialSyncing = false;
   String? _openingBuddyUuid;
-
-  // Cache latest message, datetime, and full live StreakData per buddyUuid
   final Map<String, String> _lastMessageByBuddy = {};
   final Map<String, DateTime> _lastMessageTimeByBuddy = {};
   final Map<String, StreakData> _liveStreakDataByBuddy = {};
@@ -81,8 +79,18 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     }
 
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
     ];
     return '${months[local.month - 1]} ${local.day} • $timePart';
   }
@@ -107,22 +115,23 @@ class _StreakChatListScreenState extends State<StreakChatListScreen> {
     if (hasProof) {
       final taskLabel =
           (msg.taskTitle != null && msg.taskTitle!.trim().isNotEmpty)
-              ? ' for "${msg.taskTitle!.trim()}"'
-              : '';
+          ? ' for "${msg.taskTitle!.trim()}"'
+          : '';
       return '${senderPrefix}Sent task proof$taskLabel';
     }
 
     return '${senderPrefix}Sent a message';
   }
 
-  // Fetch latest message + full StreakData (including qualificationStreak) per accepted buddy
   Future<void> _refreshChatSummaries(String currentUserUuid) async {
     if (currentUserUuid.isEmpty) return;
 
     final accepted = context
         .read<FriendsProvider>()
         .acceptedFriends
-        .where((f) => f.friendUuid.isNotEmpty && f.friendUuid != currentUserUuid)
+        .where(
+          (f) => f.friendUuid.isNotEmpty && f.friendUuid != currentUserUuid,
+        )
         .toList();
 
     for (final friend in accepted) {

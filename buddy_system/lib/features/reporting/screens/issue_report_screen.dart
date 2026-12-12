@@ -43,7 +43,6 @@ class _IssueReportScreenState extends State<IssueReportScreen> {
   Future<void> _submit() async {
     if (_isSubmitting || !_formKey.currentState!.validate()) return;
 
-    // UUID is provided by the caller, never generated in this screen.
     final userId = widget.userId.trim();
     if (userId.isEmpty || userId.length > 128) {
       ScaffoldMessenger.of(context).showSnackBar(

@@ -30,8 +30,6 @@ table = boto3.resource("dynamodb").Table(TABLE_NAME)
 STATUSES = {"completed", "incomplete"}
 MAX_TS = 99_999_999_999
 
-
-# ---------- helpers ----------
 class ApiError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
@@ -154,11 +152,10 @@ def serialize(item, now=None):
     return {
         "taskId": item["taskid"],
         "uuid": item["uuid"],
-        "userUuid": item["uuid"],  # remove once the app no longer reads "userUuid"
+        "userUuid": item["uuid"],  
         "title": item.get("title", ""),
         "description": item.get("description", ""),
         "category": item.get("category", "Others"),
-        # returned exactly as the app sent it, so the app shows the same time it saved
         "dueDate": item.get("dueDate") or (iso_utc(int(due)) if due is not None else None),
         "isCompleted": completed,
         "status": "Complete" if completed else "Incomplete",
@@ -174,8 +171,6 @@ def load_task(user, taskid):
         raise ApiError(404, "Task not found")
     return item
 
-
-# ---------- routes ----------
 def create_task(event, user):
     body = get_body(event)
     raw_due = str(body.get("dueDate") or "").strip()
@@ -184,7 +179,7 @@ def create_task(event, user):
     now = int(time.time())
     item = {
         "uuid": user,
-        "taskid": str(uuidlib.uuid4()),  # the app's own taskId is ignored; the app uses the one returned in data
+        "taskid": str(uuidlib.uuid4()),
         "title": clean_title(body.get("title")),
         "description": clean_description(body.get("description")),
         "category": category,
@@ -236,7 +231,7 @@ def list_tasks(event, user):
         kwargs["FilterExpression"] = Attr("status").eq("completed" if status == "completed" else "incomplete")
 
     items, last = [], decode_token(q.get("nextToken"), user)
-    for _ in range(20):  # filters can return short pages, so keep reading up to the limit
+    for _ in range(20):  
         if last:
             kwargs["ExclusiveStartKey"] = last
         kwargs["Limit"] = limit - len(items)
@@ -312,7 +307,7 @@ def update_task(event, user):
 
 def delete_task(event, user):
     taskid = get_task_id(event, get_body(event))
-    table.delete_item(Key={"uuid": user, "taskid": taskid})  # no error if it is already gone
+    table.delete_item(Key={"uuid": user, "taskid": taskid}) 
     return respond(200, {"message": "Task deleted."})
 
 

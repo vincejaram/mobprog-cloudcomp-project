@@ -178,8 +178,6 @@ class ApiProfileService {
       );
     }
   }
-
-  // CHANGE PASSWORD
   Future<ProfileActionResult> changePassword({
     required String uuid,
     required String username,

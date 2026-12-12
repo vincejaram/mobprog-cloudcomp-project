@@ -11,8 +11,6 @@ import '../../config/app_config.dart';
 class WorldTimeService {
   static bool _isTzInitialized = false;
   static late tz.Location _manilaLocation;
-
-  // Offset between authoritative AWS server time and local device clock
   static Duration _clockOffset = Duration.zero;
   static DateTime? _lastSyncDeviceTime;
 
@@ -24,20 +22,17 @@ class WorldTimeService {
     _isTzInitialized = true;
   }
 
-  // Authoritative Manila TZDateTime (uses timezone package + anti-cheat server offset)
   static tz.TZDateTime get currentManilaTime {
     init();
     final realUtc = DateTime.now().toUtc().add(_clockOffset);
     return tz.TZDateTime.from(realUtc, _manilaLocation);
   }
 
-  // Converts any stored UTC/local DateTime into Manila TZDateTime
   static tz.TZDateTime toManila(DateTime dt) {
     init();
     return tz.TZDateTime.from(dt.toUtc(), _manilaLocation);
   }
 
-  // YYYY-MM-DD key in Philippine time (Asia/Manila)
   static String get manilaTodayDateKey {
     final nowPht = currentManilaTime;
     final month = nowPht.month.toString().padLeft(2, '0');
@@ -45,7 +40,6 @@ class WorldTimeService {
     return '${nowPht.year}-$month-$day';
   }
 
-  // Syncs _clockOffset against AWS API Gateway's Date header (replaces dead worldtimeapi.org)
   static Future<tz.TZDateTime> fetchAuthoritativeManilaTime({
     bool forceRefresh = false,
   }) async {

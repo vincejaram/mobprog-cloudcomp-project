@@ -28,7 +28,6 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
   bool _enableStepCounter = false;
   bool _enableFocusTimer = false;
 
-  // Check if task title mentions step/walk keyword before allowing step counter
   bool get _titleMentionsStepCounter {
     final normalized = _titleController.text.trim().toLowerCase();
     if (normalized.isEmpty) return false;
@@ -98,8 +97,6 @@ class _AddTaskSheetState extends State<AddTaskSheet> {
             : '$finalDescription [steps:$parsedSteps]';
       }
     }
-
-    // Only attach [timer:N] (auto-approve) if a duration was explicitly provided
     if (_enableFocusTimer && !_enableStepCounter) {
       final rawTimer = _timerMinutesController.text.trim();
       if (rawTimer.isNotEmpty) {

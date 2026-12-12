@@ -161,8 +161,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     profileProvider.clearError();
 
     if (!_formKey.currentState!.validate()) return;
-
-    // Save task visibility inside the bio using the hide_tasks marker.
     final cleanInputBio = _bioController.text
         .replaceAll(UserModel.hideTasksMarker, '')
         .trim();

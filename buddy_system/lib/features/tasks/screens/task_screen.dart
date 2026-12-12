@@ -331,8 +331,6 @@ class _TaskViewState extends State<_TaskView> {
                                 AppSnackBar.showError(context, res.message);
                               }
                             }
-
-                            // Keep the task card visible for the rest of today
                             return false;
                           },
                           child: ThemeAwareCard(

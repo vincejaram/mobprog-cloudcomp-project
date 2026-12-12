@@ -34,23 +34,12 @@ class StreakData {
     this.brokenLastCompletedDate,
   });
 
-  // 3 days to activate streak
-
-  // bool get isStreakUnlocked {
-  //   if (currentStreak >= 3) {
-  //     return true;
-  //   }
-  //   return false;
-  // }
-
   bool get isStreakUnlocked => currentStreak > 0 || streakStatus == 'active';
 
-  // Enabled whenever freezeBalance > 0 so you can test Freeze freely
   bool get canUseFreeze {
     return freezeBalance > 0;
   }
 
-  // Enabled whenever restoreBalance > 0 so you can test Restore freely
   bool get canUseRestore {
     return restoreBalance > 0;
   }
@@ -84,7 +73,7 @@ class StreakProofService {
   static const String autoApprovalPath = '/auto_approval';
   static const String streakCounterPath = '/streak_counter';
   static const String streakFreezePath = '/streak/freeze';
-  static const String streakRestorePath = '/streak/restore'; 
+  static const String streakRestorePath = '/streak/restore';
   static const String getStreakMessagePath = '/streak-chats/messages';
   static const String sendStreakMessagePath = '/streak-chats/messages';
 
@@ -95,7 +84,6 @@ class StreakProofService {
     return '${ordered[0]}_${ordered[1]}';
   }
 
-  // Use text/plain on Web so Chrome sends a CORS simple request without OPTIONS preflight
   Map<String, String> getHeaders({String? userUuid}) {
     return {
       'Content-Type': kIsWeb ? 'text/plain;charset=UTF-8' : 'application/json',
@@ -443,10 +431,12 @@ class StreakProofService {
     // pag 409 occurred bcs BuddySystem_StreakTaskApprovals already recorded the approval, treat as success pa rin
     if (res.statusCode == 409 && data['reasons'] is List) {
       final reasons = data['reasons'] as List;
-      final taskUpdateFailed = reasons.isNotEmpty &&
+      final taskUpdateFailed =
+          reasons.isNotEmpty &&
           reasons[0] is Map &&
           reasons[0]['Code'] == 'ConditionalCheckFailed';
-      final alreadyApprovedInChat = reasons.length > 1 &&
+      final alreadyApprovedInChat =
+          reasons.length > 1 &&
           reasons[1] is Map &&
           reasons[1]['Code'] == 'ConditionalCheckFailed';
 

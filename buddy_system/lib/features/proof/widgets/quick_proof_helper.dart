@@ -14,7 +14,6 @@ import '../screens/take_picture_screen.dart';
 import '../services/streak_proof_service.dart';
 
 class QuickProofHelper {
-  // Check whether the camera is available/permitted on the device or browser
   static Future<bool> _isCameraAvailable() async {
     try {
       final cameras = await availableCameras();
@@ -24,7 +23,6 @@ class QuickProofHelper {
     }
   }
 
-  // Get the latest proof status of the current user for a specific task in that buddy's chat today
   static ProofStatus _latestProofStatusForBuddyToday(
     List<ChatMessage> msgs,
     String userUuid,
@@ -84,7 +82,6 @@ class QuickProofHelper {
     return lockedBuddies;
   }
 
-  // Check whether a task is already approved or pending across all accepted streakmates today
   static Future<Set<String>> _getTasksLockedForAllStreakmates(
     String userUuid,
     List<String> buddyUuids,
@@ -126,7 +123,6 @@ class QuickProofHelper {
     return lockedForAll;
   }
 
-  // Entry point for the Quick Proof button on the Home Screen
   static Future<void> startQuickProofFlow(BuildContext context) async {
     final userUuid = context.read<AuthProvider>().currentUser?.uuid ?? '';
     if (userUuid.isEmpty) {
@@ -190,7 +186,6 @@ class QuickProofHelper {
     );
   }
 
-  // Step 1: Select a daily task
   static void openTaskPicker(
     BuildContext context,
     String userUuid,
@@ -259,7 +254,6 @@ class QuickProofHelper {
     );
   }
 
-  // Step 2: Select proof type (disables camera if blocked on browser/device)
   static Future<void> openProofTypeDialog(
     BuildContext context,
     String userUuid,
@@ -716,7 +710,6 @@ class QuickProofHelper {
     }
   }
 
-  // Step 3: Select which buddies (or all) to send the proof to
   static Future<void> openMultiBuddyDialog({
     required BuildContext context,
     required String userUuid,
