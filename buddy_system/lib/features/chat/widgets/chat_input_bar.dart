@@ -72,7 +72,6 @@ class _ChatInputBarState extends State<ChatInputBar> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              //option 1: camera photo proof (disabled pag blocked o walang camera)
               ListTile(
                 enabled: canUseCamera,
                 leading: Icon(
@@ -92,7 +91,6 @@ class _ChatInputBarState extends State<ChatInputBar> {
                         widget.onCameraProofTap(selectedTask);
                       },
               ),
-              //option 2: gallery upload proof
               ListTile(
                 leading: Icon(Icons.photo_library, color: Colors.purple),
                 title: Text('Upload from Gallery'),
@@ -104,7 +102,6 @@ class _ChatInputBarState extends State<ChatInputBar> {
                   }
                 },
               ),
-              //option 3: locked in-app timer (bawal i-close hanggang matapos)
               ListTile(
                 leading: Icon(Icons.timer, color: Colors.green),
                 title: Text('In-App Focus Timer'),

@@ -122,14 +122,11 @@ class NotificationProvider extends ChangeNotifier {
     final last = DateTime(lastDate.year, lastDate.month, lastDate.day);
     final daysSinceLast = today.difference(last).inDays;
 
-    // Schedule 8:00 PM reminder when today's task is still pending
     if (daysSinceLast >= 1) {
       await _localNotifications.scheduleDailyStreakReminder(
         currentStreak: streak.currentStreak,
       );
     }
-
-    // Flag streak at risk if yesterday wasn't completed yet or 2 days ago
     if (daysSinceLast == 1 || daysSinceLast == 2) {
       final todayKey =
           '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';

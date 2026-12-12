@@ -38,7 +38,6 @@ class EmailValidationService {
     'invalid.com',
   };
 
-  //to validate domain mx records using disify 
   static Future<EmailCheckResult> validateEmailAddress(String rawEmail) async {
     var trimmed = rawEmail.trim().toLowerCase();
     if (trimmed.isEmpty || !trimmed.contains('@')) {

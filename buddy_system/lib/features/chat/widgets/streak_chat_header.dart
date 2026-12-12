@@ -68,8 +68,6 @@ class StreakChatHeader extends StatelessWidget implements PreferredSizeWidget {
     if (isUnlocked == true){
       streakCounterLabel = '$effectiveStreak';
     }
-
-    //icon gamit instead of 🔥 emoji para mag-change color (grey pag inactive, amber/orange pag active)
     Color fireIconColor = Colors.grey;
     if (isUnlocked == true) {
       fireIconColor = streakColor;

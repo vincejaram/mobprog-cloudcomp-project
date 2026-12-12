@@ -84,7 +84,6 @@ class _SplashScreenState extends State<SplashScreen>
             return Stack(
               fit: StackFit.expand,
               children: [
-                // Background gradient
                 DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(

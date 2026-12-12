@@ -91,7 +91,6 @@ class TasksService {
     return activeTasks.map((task) {
       if (!task.isCompleted) return task;
 
-      // If server returned isCompleted == true without a completedDate yet, treat it as completed today
       if (task.completedDate == null || task.completedDate!.isEmpty) {
         return task.copyWith(completedDate: todayKey);
       }
@@ -137,7 +136,6 @@ class TasksService {
         }
       }
     } catch (_) {
-      // Fallback to local storage when offline
     }
 
     final resetLocal = _applyDailyReset(localTasks);
@@ -196,7 +194,6 @@ class TasksService {
         );
       }
     } catch (_) {
-      // Local fallback
     }
 
     await _upsertLocalTask(userUuid, draftTask);
@@ -254,7 +251,6 @@ class TasksService {
         );
       }
     } catch (_) {
-      // Local fallback
     }
 
     await _upsertLocalTask(optimisticTask.userUuid, optimisticTask);
@@ -302,7 +298,6 @@ class TasksService {
         );
       }
     } catch (_) {
-      // Local fallback
     }
 
     final current = await _loadLocalTasks(userUuid);
@@ -338,7 +333,6 @@ class TasksService {
         body: jsonEncode({'uuid': userUuid, 'taskId': taskId}),
       );
     } catch (_) {
-      // Local fallback
     }
 
     final current = await _loadLocalTasks(userUuid);

@@ -254,7 +254,6 @@ def lambda_handler(event, context):
             ]
         )
 
-        # Only advance the task owner's streak/qualification record upon approval
         today_manila = datetime.now(MANILA_TZ).date().isoformat()
         owner_streak = advance_pair_streak(user_id, friend_id, today_manila)
 

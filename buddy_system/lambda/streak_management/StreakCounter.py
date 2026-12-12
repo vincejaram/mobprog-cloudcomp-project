@@ -183,7 +183,6 @@ def record_completion(uuid, completed_date, friend_uuid=None):
     result = table.get_item(Key={"uuid": key})
     item = result.get("Item") or default_streak(uuid, friend_uuid)
 
-    # Ensure DynamoDB primary key matches the composite key
     item["uuid"] = key
     item["ownerUuid"] = uuid
     if friend_uuid:
@@ -229,7 +228,6 @@ def record_completion(uuid, completed_date, friend_uuid=None):
 
                 award_milestone_rewards(item, old_streak, new_streak)
             else:
-                # Continue the initial three-day qualification.
                 qualification_streak += 1
 
                 if qualification_streak >= 3:
@@ -242,7 +240,6 @@ def record_completion(uuid, completed_date, friend_uuid=None):
                     item["qualificationStreak"] = qualification_streak
                     item["streakStatus"] = "inactive"
         else:
-            # A date was missed.
             if current_streak > 0:
                 item["brokenStreak"] = current_streak
                 item["brokenLastCompletedDate"] = last_completed
@@ -262,7 +259,6 @@ def record_completion(uuid, completed_date, friend_uuid=None):
                     item.pop("brokenLastCompletedDate", None)
                     item.pop("brokenDate", None)
     else:
-        # First qualifying completion for this friend pair.
         item["currentStreak"] = 0
         item["qualificationStreak"] = 1
         item["streakStatus"] = "inactive"

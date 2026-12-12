@@ -127,7 +127,6 @@ def apply_freeze(uuid, friend_uuid=None):
             ),
         )
 
-        # Sync the mirrored buddy record so both sides bridge the missed date
         if friend_uuid and str(friend_uuid).strip():
             buddy_uuid_clean = str(friend_uuid).strip()
             buddy_key = streak_key(buddy_uuid_clean, uuid)

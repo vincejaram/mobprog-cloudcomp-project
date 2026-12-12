@@ -25,7 +25,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // Flag to prevent double-tapping on Streak Chats
   bool _isOpeningChats = false;
 
   @override
@@ -36,7 +35,6 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  // Refresh active step task status from server
   Future<void> _syncHomeStatus() async {
     final user = context.read<AuthProvider>().currentUser;
     if (user == null || !mounted) return;
@@ -45,7 +43,6 @@ class _HomeScreenState extends State<HomeScreen> {
     await pedoProvider.refreshFromServer(user.uuid);
   }
 
-  // Open StreakChatListScreen even if camera is unavailable or permission is blocked
   Future<void> openStreakChats() async {
     if (_isOpeningChats) return;
     _isOpeningChats = true;
@@ -77,7 +74,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Navigate directly to PedometerScreen if an active step task exists in Daily Tasks
   Future<void> openStepCounterScreen() async {
     final user = context.read<AuthProvider>().currentUser;
     final pedoProvider = context.read<PedometerProvider>();
@@ -121,7 +117,6 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Good evening!';
   }
 
-  // Reusable helper for home screen action cards
   Widget buildHomeActionCard({
     required BuildContext context,
     required IconData icon,
@@ -274,7 +269,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               SizedBox(height: screenHeight * 0.015),
-              // Row 1: Streak Chats & Send to Many
               Expanded(
                 child: Row(
                   children: [
@@ -305,7 +299,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               SizedBox(height: screenHeight * 0.012),
-              // Row 2: Daily Tasks & Step Counter
               Expanded(
                 child: Row(
                   children: [
@@ -347,7 +340,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               SizedBox(height: screenHeight * 0.012),
-              // Row 3: Friends & Report an Issue
               Expanded(
                 child: Row(
                   children: [

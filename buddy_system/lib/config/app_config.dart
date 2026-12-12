@@ -212,9 +212,6 @@ class AppTheme {
   }
 
   static ThemeData get dark {
-    // final baseTextTheme = GoogleFonts.plusJakartaSansTextTheme(
-    //   ThemeData.dark().textTheme,
-    // );
     final baseTextTheme = ThemeData.dark().textTheme;
     final fontFamily = GoogleFonts.plusJakartaSans().fontFamily;
 

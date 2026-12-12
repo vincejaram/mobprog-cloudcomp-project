@@ -1,9 +1,8 @@
-// Types of proof status in chat bubble
 enum ProofStatus { none, pending, approved, rejected }
 
 class UserTask {
   String taskId;
-  String category; // 'Work', 'School', 'Physical Activity', 'Others'
+  String category;
   String title;
   bool isCompletedToday;
   final int? timerMinutes;
@@ -22,9 +21,7 @@ class ChatMessage {
   String senderId;
   String text;
   DateTime timestamp;
-  // Local file path or web blob URL of picture
   String? imagePath;
-  // S3 key once uploaded to AWS
   String? proofImageKey;
   String? taskId;
   String? taskCategory;
@@ -51,7 +48,6 @@ class StreakChatRoom {
   String buddyName;
   String buddyHandle;
   int currentStreak;
-  // True when both buddies verified for the day
   bool bothVerifiedToday;
   List<ChatMessage> messages;
 

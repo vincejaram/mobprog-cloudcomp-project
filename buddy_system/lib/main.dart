@@ -22,7 +22,6 @@ import 'features/tasks/services/tasks_service.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  //try-catch kasi nagwa-white screen lang dati kapag naka-block camera permission sa chrome
   List<CameraDescription> cameras = [];
   try {
     cameras = await availableCameras();
