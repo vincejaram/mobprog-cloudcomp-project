@@ -74,8 +74,8 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
 
     _totalSeconds =
         widget.durationSeconds != null && widget.durationSeconds! > 0
-            ? widget.durationSeconds!
-            : math.max(1, widget.durationMinutes) * 60;
+        ? widget.durationSeconds!
+        : math.max(1, widget.durationMinutes) * 60;
 
     _remainingSeconds = _totalSeconds;
     _graceRemaining = widget.gracePeriodSeconds;
@@ -230,8 +230,9 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
     }
 
     final merged = <String>{
-      ...widget.targetBuddyUuids
-          .where((id) => id.isNotEmpty && id != widget.userUuid),
+      ...widget.targetBuddyUuids.where(
+        (id) => id.isNotEmpty && id != widget.userUuid,
+      ),
       ...friendsProvider.acceptedFriends
           .map((f) => f.friendUuid)
           .where((id) => id.isNotEmpty && id != widget.userUuid),
@@ -280,8 +281,9 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
           senderUuid: widget.userUuid,
           buddyUuid: buddyUuid,
           messageText: proofText,
-          messageType:
-              widget.isAutoApprove ? 'proof_approved' : 'proof_pending',
+          messageType: widget.isAutoApprove
+              ? 'proof_approved'
+              : 'proof_pending',
           taskId: widget.taskId,
           taskCategory: widget.taskCategory,
           taskTitle: widget.taskTitle,
@@ -373,8 +375,8 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
     final statusColor = _status == FocusTimerStatus.failed
         ? error
         : _status == FocusTimerStatus.completed
-            ? success
-            : primary;
+        ? success
+        : primary;
 
     return PopScope(
       canPop: !isLocked,
@@ -395,258 +397,540 @@ class _FocusTimerScreenState extends State<FocusTimerScreen>
           title: const Text('Focus Timer'),
           centerTitle: true,
         ),
+
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: _surfaceColor,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: _borderColor),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight:
+                        constraints.maxHeight -
+                        48, // 48 = top + bottom padding (24 * 2)
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.timer_rounded,
-                            color: accent,
-                            size: 18,
+                  child: IntrinsicHeight(
+                    child: Column(
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: _surfaceColor,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(color: _borderColor),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.timer_rounded,
+                                    color: accent,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${widget.taskCategory} • $_durationLabel goal',
+                                      style: TextStyle(
+                                        color: primary,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                widget.taskTitle,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: _textColor,
+                                ),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        if (_status == FocusTimerStatus.gracePeriod)
+                          _statusBanner(
+                            color: warning,
+                            icon: Icons.warning_amber_rounded,
+                            text:
+                                'Return to BuddySystem immediately! Canceling in $_graceRemaining s...',
+                          ),
+
+                        if (_status == FocusTimerStatus.failed)
+                          _statusBanner(
+                            color: error,
+                            icon: Icons.cancel_rounded,
+                            text:
+                                _submitError ??
+                                'Focus session was interrupted.',
+                          ),
+
+                        if (_status == FocusTimerStatus.completed &&
+                            _proofSubmitted)
+                          _statusBanner(
+                            color: success,
+                            icon: Icons.check_circle_rounded,
+                            text: widget.isAutoApprove
+                                ? 'Session complete! Task auto-approved across all ${_sentBuddyUuids.length} buddy(s).'
+                                : 'Session complete! Proof sent to all ${_sentBuddyUuids.length} buddy(s) for approval.',
+                          ),
+
+                        if (_status == FocusTimerStatus.completed &&
+                            _submitError != null)
+                          _statusBanner(
+                            color: error,
+                            icon: Icons.cloud_off_rounded,
+                            text: 'Failed to send proof: $_submitError',
+                          ),
+
+                        const Spacer(),
+
+                        SizedBox(
+                          width: 250,
+                          height: 250,
+                          child: CustomPaint(
+                            painter: _TimerRingPainter(
+                              progress: progress,
+                              ringColor: statusColor,
+                              trackColor: _borderColor.withValues(alpha: 0.35),
+                            ),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _status == FocusTimerStatus.completed
+                                        ? Icons.verified_rounded
+                                        : _status == FocusTimerStatus.failed
+                                        ? Icons.lock_open_rounded
+                                        : Icons.lock_clock_rounded,
+                                    color: _status == FocusTimerStatus.failed
+                                        ? error
+                                        : accent,
+                                    size: 30,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _formatClock(_remainingSeconds),
+                                    style: TextStyle(
+                                      fontSize: 48,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -1,
+                                      color: _textColor,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    switch (_status) {
+                                      FocusTimerStatus.running =>
+                                        'Stay on this screen to complete',
+                                      FocusTimerStatus.gracePeriod =>
+                                        'Grace period active...',
+                                      FocusTimerStatus.completed =>
+                                        'Goal Reached!',
+                                      FocusTimerStatus.failed =>
+                                        'Session Canceled',
+                                    },
+                                    style: TextStyle(
+                                      color: _mutedColor,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const Spacer(),
+                        if (isLocked)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
                             child: Text(
-                              '${widget.taskCategory} • $_durationLabel goal',
+                              'Leaving the app for more than ${widget.gracePeriodSeconds} seconds resets this session.',
+                              textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: primary,
-                                fontWeight: FontWeight.w600,
+                                color: _mutedColor,
                                 fontSize: 12,
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        widget.taskTitle,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: _textColor,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
 
-                if (_status == FocusTimerStatus.gracePeriod)
-                  _statusBanner(
-                    color: warning,
-                    icon: Icons.warning_amber_rounded,
-                    text:
-                        'Return to BuddySystem immediately! Canceling in $_graceRemaining s...',
-                  ),
-
-                if (_status == FocusTimerStatus.failed)
-                  _statusBanner(
-                    color: error,
-                    icon: Icons.cancel_rounded,
-                    text: _submitError ?? 'Focus session was interrupted.',
-                  ),
-
-                if (_status == FocusTimerStatus.completed && _proofSubmitted)
-                  _statusBanner(
-                    color: success,
-                    icon: Icons.check_circle_rounded,
-                    text: widget.isAutoApprove
-                        ? 'Session complete! Task auto-approved across all ${_sentBuddyUuids.length} buddy(s).'
-                        : 'Session complete! Proof sent to all ${_sentBuddyUuids.length} buddy(s) for approval.',
-                  ),
-
-                if (_status == FocusTimerStatus.completed &&
-                    _submitError != null)
-                  _statusBanner(
-                    color: error,
-                    icon: Icons.cloud_off_rounded,
-                    text: 'Failed to send proof: $_submitError',
-                  ),
-
-                const Spacer(),
-
-                SizedBox(
-                  width: 250,
-                  height: 250,
-                  child: CustomPaint(
-                    painter: _TimerRingPainter(
-                      progress: progress,
-                      ringColor: statusColor,
-                      trackColor: _borderColor.withValues(alpha: 0.35),
-                    ),
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            _status == FocusTimerStatus.completed
-                                ? Icons.verified_rounded
-                                : _status == FocusTimerStatus.failed
-                                    ? Icons.lock_open_rounded
-                                    : Icons.lock_clock_rounded,
-                            color: _status == FocusTimerStatus.failed
-                                ? error
-                                : accent,
-                            size: 30,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            _formatClock(_remainingSeconds),
-                            style: TextStyle(
-                              fontSize: 48,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -1,
-                              color: _textColor,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            switch (_status) {
-                              FocusTimerStatus.running =>
-                                'Stay on this screen to complete',
-                              FocusTimerStatus.gracePeriod =>
-                                'Grace period active...',
-                              FocusTimerStatus.completed => 'Goal Reached!',
-                              FocusTimerStatus.failed => 'Session Canceled',
-                            },
-                            style: TextStyle(
-                              color: _mutedColor,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                const Spacer(),
-                if (isLocked)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(
-                      'Leaving the app for more than ${widget.gracePeriodSeconds} seconds resets this session.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: _mutedColor,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-
-                if (isLocked)
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _confirmCancel,
-                      icon: const Icon(Icons.stop_circle_outlined),
-                      label: const Text('Give Up & Cancel'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: error,
-                        side: BorderSide(color: error),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                    ),
-                  )
-                else if (_status == FocusTimerStatus.failed)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.of(context).pop(false),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: _textColor,
-                            side: BorderSide(color: _borderColor),
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                          child: const Text('Exit'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _restartSession,
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: const Text('Try Again'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  )
-                else if (_status == FocusTimerStatus.completed)
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _isSubmittingProof
-                          ? null
-                          : _submitError != null
-                              ? _handleTimerCompleted
-                              : () => Navigator.of(context).pop(true),
-                      icon: _isSubmittingProof
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                        if (isLocked)
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: _confirmCancel,
+                              icon: const Icon(Icons.stop_circle_outlined),
+                              label: const Text('Give Up & Cancel'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: error,
+                                side: BorderSide(color: error),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
                               ),
-                            )
-                          : Icon(
-                              _submitError != null
-                                  ? Icons.refresh_rounded
-                                  : Icons.check_circle_rounded,
                             ),
-                      label: Text(
-                        _isSubmittingProof
-                            ? 'Sending Proof...'
-                            : _submitError != null
-                                ? 'Retry Sending Proof'
-                                : 'Done',
-                      ),
-                      style: FilledButton.styleFrom(
-                        backgroundColor:
-                            _submitError != null ? error : success,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
+                          )
+                        else if (_status == FocusTimerStatus.failed)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () =>
+                                      Navigator.of(context).pop(false),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: _textColor,
+                                    side: BorderSide(color: _borderColor),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 16,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  child: const Text('Exit'),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: FilledButton.icon(
+                                  onPressed: _restartSession,
+                                  icon: const Icon(Icons.refresh_rounded),
+                                  label: const Text('Try Again'),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: primary,
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 16,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        else if (_status == FocusTimerStatus.completed)
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: _isSubmittingProof
+                                  ? null
+                                  : _submitError != null
+                                  ? _handleTimerCompleted
+                                  : () => Navigator.of(context).pop(true),
+                              icon: _isSubmittingProof
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Icon(
+                                      _submitError != null
+                                          ? Icons.refresh_rounded
+                                          : Icons.check_circle_rounded,
+                                    ),
+                              label: Text(
+                                _isSubmittingProof
+                                    ? 'Sending Proof...'
+                                    : _submitError != null
+                                    ? 'Retry Sending Proof'
+                                    : 'Done',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _submitError != null
+                                    ? error
+                                    : success,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 16,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-              ],
-            ),
+                ),
+              );
+            },
           ),
         ),
+
+        // body: SafeArea(
+        //   child: Padding(
+        //     padding: const EdgeInsets.all(24),
+        //     child: Column(
+        //       children: [
+        //         Container(
+        //           width: double.infinity,
+        //           padding: const EdgeInsets.all(16),
+        //           decoration: BoxDecoration(
+        //             color: _surfaceColor,
+        //             borderRadius: BorderRadius.circular(18),
+        //             border: Border.all(color: _borderColor),
+        //           ),
+        //           child: Column(
+        //             crossAxisAlignment: CrossAxisAlignment.start,
+        //             children: [
+        //               Row(
+        //                 children: [
+        //                   Icon(
+        //                     Icons.timer_rounded,
+        //                     color: accent,
+        //                     size: 18,
+        //                   ),
+        //                   const SizedBox(width: 8),
+        //                   Expanded(
+        //                     child: Text(
+        //                       '${widget.taskCategory} • $_durationLabel goal',
+        //                       style: TextStyle(
+        //                         color: primary,
+        //                         fontWeight: FontWeight.w600,
+        //                         fontSize: 12,
+        //                       ),
+        //                     ),
+        //                   ),
+        //                 ],
+        //               ),
+        //               const SizedBox(height: 6),
+        //               Text(
+        //                 widget.taskTitle,
+        //                 style: TextStyle(
+        //                   fontSize: 18,
+        //                   fontWeight: FontWeight.bold,
+        //                   color: _textColor,
+        //                 ),
+        //                 maxLines: 2,
+        //                 overflow: TextOverflow.ellipsis,
+        //               ),
+        //             ],
+        //           ),
+        //         ),
+        //         const SizedBox(height: 16),
+
+        //         if (_status == FocusTimerStatus.gracePeriod)
+        //           _statusBanner(
+        //             color: warning,
+        //             icon: Icons.warning_amber_rounded,
+        //             text:
+        //                 'Return to BuddySystem immediately! Canceling in $_graceRemaining s...',
+        //           ),
+
+        //         if (_status == FocusTimerStatus.failed)
+        //           _statusBanner(
+        //             color: error,
+        //             icon: Icons.cancel_rounded,
+        //             text: _submitError ?? 'Focus session was interrupted.',
+        //           ),
+
+        //         if (_status == FocusTimerStatus.completed && _proofSubmitted)
+        //           _statusBanner(
+        //             color: success,
+        //             icon: Icons.check_circle_rounded,
+        //             text: widget.isAutoApprove
+        //                 ? 'Session complete! Task auto-approved across all ${_sentBuddyUuids.length} buddy(s).'
+        //                 : 'Session complete! Proof sent to all ${_sentBuddyUuids.length} buddy(s) for approval.',
+        //           ),
+
+        //         if (_status == FocusTimerStatus.completed &&
+        //             _submitError != null)
+        //           _statusBanner(
+        //             color: error,
+        //             icon: Icons.cloud_off_rounded,
+        //             text: 'Failed to send proof: $_submitError',
+        //           ),
+
+        //         const Spacer(),
+
+        //         SizedBox(
+        //           width: 250,
+        //           height: 250,
+        //           child: CustomPaint(
+        //             painter: _TimerRingPainter(
+        //               progress: progress,
+        //               ringColor: statusColor,
+        //               trackColor: _borderColor.withValues(alpha: 0.35),
+        //             ),
+        //             child: Center(
+        //               child: Column(
+        //                 mainAxisSize: MainAxisSize.min,
+        //                 children: [
+        //                   Icon(
+        //                     _status == FocusTimerStatus.completed
+        //                         ? Icons.verified_rounded
+        //                         : _status == FocusTimerStatus.failed
+        //                             ? Icons.lock_open_rounded
+        //                             : Icons.lock_clock_rounded,
+        //                     color: _status == FocusTimerStatus.failed
+        //                         ? error
+        //                         : accent,
+        //                     size: 30,
+        //                   ),
+        //                   const SizedBox(height: 8),
+        //                   Text(
+        //                     _formatClock(_remainingSeconds),
+        //                     style: TextStyle(
+        //                       fontSize: 48,
+        //                       fontWeight: FontWeight.w900,
+        //                       letterSpacing: -1,
+        //                       color: _textColor,
+        //                     ),
+        //                   ),
+        //                   const SizedBox(height: 4),
+        //                   Text(
+        //                     switch (_status) {
+        //                       FocusTimerStatus.running =>
+        //                         'Stay on this screen to complete',
+        //                       FocusTimerStatus.gracePeriod =>
+        //                         'Grace period active...',
+        //                       FocusTimerStatus.completed => 'Goal Reached!',
+        //                       FocusTimerStatus.failed => 'Session Canceled',
+        //                     },
+        //                     style: TextStyle(
+        //                       color: _mutedColor,
+        //                       fontSize: 13,
+        //                     ),
+        //                   ),
+        //                 ],
+        //               ),
+        //             ),
+        //           ),
+        //         ),
+
+        //         const Spacer(),
+        //         if (isLocked)
+        //           Padding(
+        //             padding: const EdgeInsets.only(bottom: 16),
+        //             child: Text(
+        //               'Leaving the app for more than ${widget.gracePeriodSeconds} seconds resets this session.',
+        //               textAlign: TextAlign.center,
+        //               style: TextStyle(
+        //                 color: _mutedColor,
+        //                 fontSize: 12,
+        //               ),
+        //             ),
+        //           ),
+
+        //         if (isLocked)
+        //           SizedBox(
+        //             width: double.infinity,
+        //             child: OutlinedButton.icon(
+        //               onPressed: _confirmCancel,
+        //               icon: const Icon(Icons.stop_circle_outlined),
+        //               label: const Text('Give Up & Cancel'),
+        //               style: OutlinedButton.styleFrom(
+        //                 foregroundColor: error,
+        //                 side: BorderSide(color: error),
+        //                 padding: const EdgeInsets.symmetric(vertical: 16),
+        //                 shape: RoundedRectangleBorder(
+        //                   borderRadius: BorderRadius.circular(16),
+        //                 ),
+        //               ),
+        //             ),
+        //           )
+        //         else if (_status == FocusTimerStatus.failed)
+        //           Row(
+        //             children: [
+        //               Expanded(
+        //                 child: OutlinedButton(
+        //                   onPressed: () => Navigator.of(context).pop(false),
+        //                   style: OutlinedButton.styleFrom(
+        //                     foregroundColor: _textColor,
+        //                     side: BorderSide(color: _borderColor),
+        //                     padding: const EdgeInsets.symmetric(vertical: 16),
+        //                     shape: RoundedRectangleBorder(
+        //                       borderRadius: BorderRadius.circular(16),
+        //                     ),
+        //                   ),
+        //                   child: const Text('Exit'),
+        //                 ),
+        //               ),
+        //               const SizedBox(width: 12),
+        //               Expanded(
+        //                 child: FilledButton.icon(
+        //                   onPressed: _restartSession,
+        //                   icon: const Icon(Icons.refresh_rounded),
+        //                   label: const Text('Try Again'),
+        //                   style: FilledButton.styleFrom(
+        //                     backgroundColor: primary,
+        //                     foregroundColor: Colors.white,
+        //                     padding: const EdgeInsets.symmetric(vertical: 16),
+        //                     shape: RoundedRectangleBorder(
+        //                       borderRadius: BorderRadius.circular(16),
+        //                     ),
+        //                   ),
+        //                 ),
+        //               ),
+        //             ],
+        //           )
+        //         else if (_status == FocusTimerStatus.completed)
+        //           SizedBox(
+        //             width: double.infinity,
+        //             child: FilledButton.icon(
+        //               onPressed: _isSubmittingProof
+        //                   ? null
+        //                   : _submitError != null
+        //                       ? _handleTimerCompleted
+        //                       : () => Navigator.of(context).pop(true),
+        //               icon: _isSubmittingProof
+        //                   ? const SizedBox(
+        //                       width: 18,
+        //                       height: 18,
+        //                       child: CircularProgressIndicator(
+        //                         strokeWidth: 2,
+        //                         color: Colors.white,
+        //                       ),
+        //                     )
+        //                   : Icon(
+        //                       _submitError != null
+        //                           ? Icons.refresh_rounded
+        //                           : Icons.check_circle_rounded,
+        //                     ),
+        //               label: Text(
+        //                 _isSubmittingProof
+        //                     ? 'Sending Proof...'
+        //                     : _submitError != null
+        //                         ? 'Retry Sending Proof'
+        //                         : 'Done',
+        //               ),
+        //               style: FilledButton.styleFrom(
+        //                 backgroundColor:
+        //                     _submitError != null ? error : success,
+        //                 foregroundColor: Colors.white,
+        //                 padding: const EdgeInsets.symmetric(vertical: 16),
+        //                 shape: RoundedRectangleBorder(
+        //                   borderRadius: BorderRadius.circular(16),
+        //                 ),
+        //               ),
+        //             ),
+        //           ),
+        //       ],
+        //     ),
+        //   ),
+        // ),
       ),
     );
   }
